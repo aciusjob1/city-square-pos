@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useAuth, homePathForRole } from './AuthContext';
 import type { Role } from '../lib/types';
 import { loginPathForTerminal } from '../lib/terminal';
+import { Loading } from '../components/Loading';
 
 interface Props {
   children: ReactNode;
@@ -27,7 +28,11 @@ export function ProtectedRoute({ children, allow }: Props) {
   const location = useLocation();
 
   if (!ready) {
-    return <div className="page"><p className="muted">Loading…</p></div>;
+    return (
+      <div className="page">
+        <Loading label="Opening your session…" />
+      </div>
+    );
   }
 
   if (!user) {

@@ -14,6 +14,12 @@ export class BrandingController {
   branding() {
     return this.settings.branding();
   }
+
+  // Public: every signed-in terminal enforces the same idle sign-out policy.
+  @Get('policy')
+  policy() {
+    return this.settings.idlePolicy();
+  }
 }
 
 @Controller('settings')

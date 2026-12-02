@@ -5,6 +5,8 @@ import { loginPathForTerminal, rememberTerminalFromPath } from './lib/terminal';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { Nav } from './components/Nav';
 import { BrandingProvider } from './branding/BrandingContext';
+import { ConnectionBanner } from './connectivity/ConnectionBanner';
+import { RouteProgress } from './components/RouteProgress';
 import { LoginPage } from './pages/LoginPage';
 import { WaiterLoginPage } from './pages/WaiterLoginPage';
 import { AboutPage } from './pages/AboutPage';
@@ -22,6 +24,7 @@ import { SoldOutPage } from './pages/sold-out/SoldOutPage';
 import { ManagerStock } from './pages/manager/ManagerStock';
 import { ManagerUsers } from './pages/manager/ManagerUsers';
 import { ManagerSettings } from './pages/manager/ManagerSettings';
+import { ManagerAudit } from './pages/manager/ManagerAudit';
 import { KitchenHome } from './pages/kitchen/KitchenHome';
 import { SalesReports } from './pages/reports/SalesReports';
 import { NotFound } from './pages/NotFound';
@@ -36,8 +39,11 @@ export default function App() {
 
   return (
     <BrandingProvider>
+      <RouteProgress />
       <Nav />
-      <Routes>
+      <div className="app-viewport">
+        <ConnectionBanner />
+        <Routes>
         <Route path="/w/login" element={<WaiterLoginPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/about" element={<AboutPage />} />
@@ -129,6 +135,7 @@ export default function App() {
           <Route path="stock" element={<ManagerStock />} />
           <Route path="print-jobs" element={<PrintJobsPage />} />
           <Route path="settings" element={<ManagerSettings />} />
+          <Route path="audit" element={<ManagerAudit />} />
         </Route>
 
         <Route
@@ -159,6 +166,7 @@ export default function App() {
 
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </div>
     </BrandingProvider>
   );
 }

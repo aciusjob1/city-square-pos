@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageSearch } from '../../components/PageSearch';
+import { Busy, Loading } from '../../components/Loading';
 import {
-  listCategories, listProducts, getActiveOrderForTable, getOrder,
+  listCategories, listProducts, listTables, getActiveOrderForTable, getOrder,
   createOrder, appendItems, uuid,
 } from '../../lib/waiter.api';
 import type { CategoryRow, ProductRow, FullOrder } from '../../lib/waiter.api';
@@ -16,14 +17,17 @@ export function OrderPage() {
   // Catalog
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   // Existing order (if table is active)
   const [activeOrder, setActiveOrder] = useState<FullOrder | null>(null);
+  const [tableName, setTableName] = useState<string | null>(null);
 
   // Cart (unsent items only)
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
+  const [ticketOpen, setTicketOpen] = useState(true);
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -40,13 +44,19 @@ export function OrderPage() {
       if (cancelled) return;
       if (!catsRes.ok || !prodsRes.ok) {
         setCatalogError('Failed to load catalog');
+        setCatalogLoading(false);
         return;
       }
       setCategories(catsRes.data?.categories ?? []);
       setProducts(prodsRes.data?.products ?? []);
       setSelectedCategoryId(catsRes.data?.categories?.[0]?.id ?? null);
+      setCatalogLoading(false);
 
       if (isTakeaway) return; // no existing order to resume
+      const tablesRes = await listTables();
+      if (!cancelled && tablesRes.ok) {
+        setTableName(tablesRes.data?.tables?.find((t) => t.id === tableId)?.name ?? null);
+      }
       const activeRes = await getActiveOrderForTable(tableId);
       if (cancelled) return;
       if (activeRes.ok && activeRes.data?.activeOrderId) {
@@ -93,7 +103,12 @@ export function OrderPage() {
     0,
   );
 
-  const tableLabel = isTakeaway ? 'Takeaway' : (activeOrder?.table?.name ?? 'Table');
+  const sentItems = activeOrder?.items ?? [];
+  const sentTotal = activeOrder ? parseFloat(activeOrder.totalAmount) : 0;
+  const orderTotal = sentTotal + cartTotal;
+  const currency = activeOrder?.currency ?? 'TZS';
+
+  const tableLabel = isTakeaway ? 'Takeaway' : (activeOrder?.table?.name ?? tableName ?? 'Table');
 
   const setQty = (productId: string, next: number) => {
     setCart((c) => {
@@ -102,6 +117,11 @@ export function OrderPage() {
       else copy[productId] = next;
       return copy;
     });
+  };
+
+  const stepLine = (product: ProductRow, next: number) => {
+    const cap = product.stockManaged ? product.available ?? 0 : Infinity;
+    setQty(product.id, Math.max(0, Math.min(next, cap)));
   };
 
   const onSend = async () => {
@@ -152,16 +172,114 @@ export function OrderPage() {
     }
   };
 
-  const sentItems = activeOrder?.items ?? [];
-
   return (
     <>
       <div className="order-header">
         <button className="back" onClick={() => navigate('/waiter')}>←</button>
         <div className="title">{isTakeaway ? 'Takeaway' : tableLabel} · Taking order</div>
+        <button
+          type="button"
+          className="pos-ticket-toggle"
+          onClick={() => setTicketOpen((v) => !v)}
+          aria-pressed={ticketOpen}
+          title={ticketOpen ? 'Hide live order review' : 'Show live order review'}
+        >
+          {ticketOpen ? 'Hide review' : 'Live review'}
+        </button>
       </div>
 
-      <div className="page" style={{ paddingTop: 0 }}>
+      <div className="pos-layout">
+        <aside className={`pos-ticket${ticketOpen ? ' open' : ''}`} aria-label="Live order review">
+          <div className="pos-ticket-inner">
+            <div className="pos-ticket-head">
+              <div className="pos-ticket-titles">
+                <span className="pos-ticket-title">Live order review</span>
+                <span className="pos-ticket-table">{tableLabel}</span>
+              </div>
+              <div className="pos-ticket-badges">
+                <span className="pos-ticket-live"><i aria-hidden="true" />Live</span>
+                <span className="pos-ticket-count">{cartItemCount} new</span>
+              </div>
+            </div>
+            <div className="pos-ticket-lines">
+              {sentItems.length > 0 && (
+                <>
+                  <div className="pos-ticket-section">Sent to kitchen</div>
+                  {sentItems.map((it) => (
+                    <div className="pos-ticket-line sent" key={it.id}>
+                      <span className="qty">{it.quantity}×</span>
+                      <span className="name">{it.productName}</span>
+                      <span className="amount">
+                        {currency} {Math.round(parseFloat(it.lineTotal)).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </>
+              )}
+              {cartLines.length > 0 ? (
+                <>
+                  <div className="pos-ticket-section">New items</div>
+                  {cartLines.map((l) => {
+                    const cap = l.product.stockManaged ? l.product.available ?? 0 : Infinity;
+                    return (
+                      <div className="pos-ticket-line" key={l.product.id}>
+                        <span className="ticket-stepper">
+                          <button
+                            type="button"
+                            aria-label={`Decrease ${l.product.name}`}
+                            onClick={() => stepLine(l.product, l.qty - 1)}
+                          >
+                            −
+                          </button>
+                          <span className="qty">{l.qty}×</span>
+                          <button
+                            type="button"
+                            aria-label={`Increase ${l.product.name}`}
+                            onClick={() => stepLine(l.product, l.qty + 1)}
+                            disabled={l.qty >= cap}
+                          >
+                            +
+                          </button>
+                        </span>
+                        <span className="name">{l.product.name}</span>
+                        <span className="amount">
+                          {currency} {Math.round(parseFloat(l.product.sellingPrice) * l.qty).toLocaleString()}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </>
+              ) : (
+                <p className="pos-ticket-empty">
+                  {sentItems.length > 0
+                    ? 'Add more items to extend this order.'
+                    : 'Tap + on a product and it appears here instantly.'}
+                </p>
+              )}
+            </div>
+            <div className="pos-ticket-foot">
+              {sentTotal > 0 && (
+                <div className="pos-ticket-sent">
+                  <span>Already sent</span>
+                  <span>{currency} {Math.round(sentTotal).toLocaleString()}</span>
+                </div>
+              )}
+              <div className="pos-ticket-total">
+                <span>{sentTotal > 0 ? 'Order total' : 'New items'}</span>
+                <strong>{currency} {Math.round(orderTotal).toLocaleString()}</strong>
+              </div>
+              <button
+                className="pos-ticket-send"
+                disabled={cartItemCount === 0 || sending}
+                onClick={onSend}
+              >
+                {sending ? <Busy label="Sending…" /> : 'Send to kitchen'}
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <div className="page pos-main" style={{ paddingTop: 0 }}>
         {catalogError && <div className="error">{catalogError}</div>}
 
         {sentItems.length > 0 && (
@@ -201,6 +319,8 @@ export function OrderPage() {
           count={query.trim() ? `${productsForCategory.length} found` : undefined}
         />
 
+        {catalogLoading && <Loading label="Loading the menu…" />}
+
         {query.trim() && productsForCategory.length === 0 && (
           <p className="muted">No menu items match your search.</p>
         )}
@@ -237,9 +357,10 @@ export function OrderPage() {
           })}
         </div>
       </div>
+      </div>
 
       <div
-        className={`cart-bar${cartItemCount === 0 ? ' empty' : ''}`}
+        className={`cart-bar pos-cart-bar${cartItemCount === 0 ? ' empty' : ''}`}
         onClick={() => { if (cartItemCount > 0) setCartOpen(true); }}
       >
         <div className="summary">
@@ -255,7 +376,7 @@ export function OrderPage() {
           disabled={cartItemCount === 0 || sending}
           onClick={(e) => { e.stopPropagation(); if (cartItemCount > 0) { setCartOpen(true); } }}
         >
-          {sending ? 'Sending…' : 'Review'}
+          {sending ? <Busy label="Sending…" /> : 'Review'}
         </button>
       </div>
 
@@ -279,7 +400,7 @@ export function OrderPage() {
               disabled={sending}
               onClick={onSend}
             >
-              {sending ? 'Sending…' : 'Send to kitchen'}
+              {sending ? <Busy label="Sending…" /> : 'Send to kitchen'}
             </button>
             <button className="close-btn" onClick={() => setCartOpen(false)}>Close</button>
           </div>

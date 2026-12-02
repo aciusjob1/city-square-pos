@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth, homePathForRole } from '../auth/AuthContext';
 import { DEFAULT_LOGO, useBranding } from '../branding/BrandingContext';
+import { Busy } from '../components/Loading';
 import './LoginPage.css';
 
 export function LoginPage() {
@@ -87,7 +88,7 @@ export function LoginPage() {
             className="login-submit"
             disabled={busy || !username.trim() || !password}
           >
-            {busy ? 'Signing in…' : 'Sign In'}
+            {busy ? <Busy label="Signing in…" /> : 'Sign In'}
           </button>
         </form>
 

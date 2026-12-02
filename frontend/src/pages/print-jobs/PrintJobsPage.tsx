@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageSearch } from '../../components/PageSearch';
+import { Loading } from '../../components/Loading';
 import { listPrintJobs } from '../../lib/waiter.api';
 import type { PrintJobFull } from '../../lib/waiter.api';
 
@@ -82,10 +83,12 @@ function TicketLineRow({ line, currency }: { line: ParsedLine; currency: string 
 }
 
 function ThermalTicket({ job }: { job: PrintJobFull }) {
+  const paper = job.printer_paper_width === 58 ? 58 : 80;
+  const paperClass = `thermal-paper thermal-paper--${paper}`;
   const t = parsePayload(job.payload);
   if (!t) {
     return (
-      <pre className="thermal-paper">
+      <pre className={paperClass}>
         Could not parse payload: {job.payload.slice(0, 200)}
       </pre>
     );
@@ -95,7 +98,7 @@ function ThermalTicket({ job }: { job: PrintJobFull }) {
   if (t.consolidated && t.sections) {
     const currency = t.totals?.currency ?? 'TZS';
     return (
-      <div className="thermal-paper">
+      <div className={paperClass}>
         <div style={{ textAlign: 'center', fontWeight: 700 }}>
           {t.header.restaurantName}
         </div>
@@ -153,7 +156,7 @@ function ThermalTicket({ job }: { job: PrintJobFull }) {
   const currency = t.totals?.currency ?? 'TZS';
 
   return (
-    <div className="thermal-paper">
+    <div className={paperClass}>
       <div style={{ textAlign: 'center', fontWeight: 700 }}>
         {t.header.restaurantName}
       </div>
@@ -336,7 +339,7 @@ export function PrintJobsPage() {
       )}
 
       {error && <div className="error">{error}</div>}
-      {!jobs && !error && <p className="muted" style={{ marginTop: 24 }}>Loading…</p>}
+      {!jobs && !error && <Loading label="Loading print jobs…" />}
       {jobs && jobs.length === 0 && (
         <p className="muted" style={{ marginTop: 24 }}>No print jobs found.</p>
       )}
@@ -362,6 +365,7 @@ export function PrintJobsPage() {
                       CONSOLIDATED
                     </span>
                   )}
+                  <span className="paper-badge">{j.printer_paper_width === 58 ? '58mm' : '80mm'}</span>
                   {' · '}
                   {j.order_number}
                   {j.table_name && ` · ${j.table_name}`}

@@ -46,6 +46,9 @@ static class SetupProgram
     private static bool createShortcuts = true;
     private static bool writeRegistry = true;
     private static string launchMode = "none";
+    // Terminals open an app automatically after Windows sign-in so a power cut
+    // needs no manual start. "auto" follows /LAUNCH= when it names an app.
+    private static string autostartMode = "auto";
     private static bool appPortExplicit = false;
     private static bool dbPortExplicit = false;
     // Empty means this PC hosts the server. Non-empty means this PC is a
@@ -152,6 +155,10 @@ static class SetupProgram
             else if (upper.StartsWith("/LAUNCH="))
             {
                 launchMode = arg.Substring(8).Trim('"').ToLowerInvariant();
+            }
+            else if (upper.StartsWith("/AUTOSTART="))
+            {
+                autostartMode = arg.Substring(11).Trim('"').ToLowerInvariant();
             }
             else if (upper.StartsWith("/SERVER="))
             {
@@ -478,6 +485,7 @@ static class SetupProgram
     {
         Log("install dir=" + installDir + " appPort=" + appPort + " dbPort=" + dbPort +
             " shortcuts=" + createShortcuts + " registry=" + writeRegistry + " launch=" + launchMode +
+            " autostart=" + autostartMode +
             " server=" + (IsTerminal ? serverUrl : "(this PC)"));
         if (jwtSecret.Length == 0)
         {
@@ -532,6 +540,8 @@ static class SetupProgram
         Report(progress, "Creating apps and shortcuts…", 90);
         if (createShortcuts) CreateShortcuts();
         if (writeRegistry) RegisterUninstaller();
+        if (!IsTerminal) RegisterStartup();
+        else if (writeRegistry) RegisterTerminalAutostart();
         Log("shortcuts/registry done");
 
         Report(progress, "Finished", 100);
@@ -763,7 +773,38 @@ static class SetupProgram
         config.AppendLine("tls_pfx_password=" + tlsPfxPassword);
         config.AppendLine("tls_cert_public=" + tlsCertPath);
         config.AppendLine("redirect_port=" + (tlsEnabled ? redirectPort : ""));
-        File.WriteAllText(Path.Combine(installDir, "config.ini"), config.ToString());
+        string configPath = Path.Combine(installDir, "config.ini");
+        File.WriteAllText(configPath, config.ToString());
+        LockDownSecrets(configPath);
+    }
+
+    /**
+     * config.ini and the backend .env carry the JWT secret, the database
+     * password and the certificate password. Left with inherited permissions
+     * every local account (including standard users on a terminal) could read
+     * them. Keep only SYSTEM — the server boot task runs as SYSTEM — the
+     * Administrators group and the account that installed.
+     */
+    private static void LockDownSecrets(string path)
+    {
+        try
+        {
+            string output;
+            string icacls = Path.Combine(Environment.SystemDirectory, "icacls.exe");
+            string account = Environment.UserDomainName + "\\" + Environment.UserName;
+            Run(icacls, "\"" + path + "\" /inheritance:r", null, null, 30000, out output);
+            int code = Run(icacls,
+                "\"" + path + "\" /grant:r \"SYSTEM:(F)\" " +
+                "\"*S-1-5-32-544:(F)\" \"" + account + ":(F)\"",
+                null, null, 30000, out output);
+            Log("secret ACL " + path + " exit=" + code + " " + output.Trim());
+        }
+        catch (Exception ex)
+        {
+            // A failed ACL leaves the previous permissions; the install itself
+            // still works, so only log it.
+            Log("secret ACL failed for " + path + ": " + ex.Message);
+        }
     }
 
     private static string CorsOrigins()
@@ -778,21 +819,23 @@ static class SetupProgram
         // Terminals reach this PC over LAN/Wi-Fi; without an inbound rule the
         // Windows firewall drops their requests. This needs administrator
         // rights, so failure is logged and the install still succeeds.
-        OpenFirewallRule("City Square POS", appPort);
+        OpenFirewallRule("City Square POS", appPort, "TCP");
         if (tlsEnabled && redirectPort.Length > 0)
         {
-            OpenFirewallRule("City Square POS (HTTP redirect)", redirectPort);
+            OpenFirewallRule("City Square POS (HTTP redirect)", redirectPort, "TCP");
         }
+        // Terminals find this PC by UDP broadcast when the address changes.
+        OpenFirewallRule("City Square POS (discovery)", "3099", "UDP");
     }
 
-    private static void OpenFirewallRule(string name, string port)
+    private static void OpenFirewallRule(string name, string port, string protocol)
     {
         try
         {
             string output;
             int code = Run(Path.Combine(Environment.SystemDirectory, "netsh.exe"),
                 "advfirewall firewall add rule name=\"" + name + "\" " +
-                "dir=in action=allow protocol=TCP localport=" + port,
+                "dir=in action=allow protocol=" + protocol + " localport=" + port,
                 null, null, 30000, out output);
             Log("firewall rule port " + port + " exit=" + code + " " + output.Trim());
         }
@@ -800,6 +843,124 @@ static class SetupProgram
         {
             Log("firewall rule failed: " + ex.Message);
         }
+    }
+
+    /**
+     * The server starts a boot task (SYSTEM, 30 s after boot) that keeps the
+     * database and backend alive. A per-user Run entry covers manual logins
+     * on installs that cannot create scheduled tasks.
+     */
+    private static void RegisterStartup()
+    {
+        try
+        {
+            using (RegistryKey run = Registry.CurrentUser.CreateSubKey(
+                "Software\\Microsoft\\Windows\\CurrentVersion\\Run"))
+            {
+                if (run != null)
+                {
+                    run.SetValue("CitySquarePOS",
+                        "\"" + LauncherPath + "\" supervise --no-browser");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("startup run key failed: " + ex.Message);
+        }
+
+        string xmlPath = Path.Combine(Path.GetTempPath(),
+            "citysquare-startup-" + Guid.NewGuid().ToString("N") + ".xml");
+        try
+        {
+            string xml =
+                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                "<Task version=\"1.4\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
+                "  <RegistrationInfo><Description>City Square POS server</Description></RegistrationInfo>\r\n" +
+                "  <Triggers><BootTrigger><Enabled>true</Enabled><Delay>PT10S</Delay></BootTrigger></Triggers>\r\n" +
+                "  <Principals><Principal id=\"Author\"><UserId>S-1-5-18</UserId>" +
+                "<RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
+                "  <Settings>\r\n" +
+                "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n" +
+                "    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n" +
+                "    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n" +
+                "    <AllowHardTerminate>true</AllowHardTerminate>\r\n" +
+                "    <StartWhenAvailable>true</StartWhenAvailable>\r\n" +
+                "    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n" +
+                "    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n" +
+                "    <Enabled>true</Enabled>\r\n" +
+                "    <Hidden>false</Hidden>\r\n" +
+                "    <RunOnlyIfIdle>false</RunOnlyIfIdle>\r\n" +
+                "    <WakeToRun>false</WakeToRun>\r\n" +
+                "    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\r\n" +
+                "    <Priority>7</Priority>\r\n" +
+                "    <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>\r\n" +
+                "  </Settings>\r\n" +
+                "  <Actions Context=\"Author\"><Exec>\r\n" +
+                "    <Command>" + XmlEscape(LauncherPath) + "</Command>\r\n" +
+                "    <Arguments>supervise --no-browser</Arguments>\r\n" +
+                "    <WorkingDirectory>" + XmlEscape(installDir) + "</WorkingDirectory>\r\n" +
+                "  </Exec></Actions>\r\n" +
+                "</Task>\r\n";
+            File.WriteAllText(xmlPath, xml, Encoding.Unicode);
+            string output;
+            int code = Run(Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
+                "/Create /TN \"CitySquarePOS Server\" /XML \"" + xmlPath + "\" /F",
+                null, null, 60000, out output);
+            Log("startup task exit=" + code + " " + output.Trim());
+        }
+        catch (Exception ex)
+        {
+            Log("startup task failed: " + ex.Message);
+        }
+        finally
+        {
+            try { File.Delete(xmlPath); } catch { }
+        }
+    }
+
+    /**
+     * Terminals start the app by themselves after Windows sign-in. The app
+     * then waits for the main server (after a power cut the PCs and network
+     * come up in any order) and opens as soon as the server answers.
+     */
+    private static void RegisterTerminalAutostart()
+    {
+        string mode = autostartMode;
+        if (mode == "auto")
+        {
+            mode = launchMode == "staff" || launchMode == "waiter" ? launchMode : "waiter";
+        }
+        if (mode != "staff" && mode != "waiter")
+        {
+            Log("terminal autostart disabled");
+            return;
+        }
+        try
+        {
+            using (RegistryKey run = Registry.CurrentUser.CreateSubKey(
+                "Software\\Microsoft\\Windows\\CurrentVersion\\Run"))
+            {
+                if (run != null)
+                {
+                    // No --no-browser: the launcher opens the app once the
+                    // server answers, showing a waiting window meanwhile.
+                    run.SetValue("CitySquarePOS",
+                        "\"" + LauncherPath + "\" " + mode);
+                }
+            }
+            Log("terminal autostart registered (" + mode + ")");
+        }
+        catch (Exception ex)
+        {
+            Log("terminal autostart failed: " + ex.Message);
+        }
+    }
+
+    private static string XmlEscape(string value)
+    {
+        return value.Replace("&", "&amp;").Replace("<", "&lt;")
+            .Replace(">", "&gt;").Replace("\"", "&quot;");
     }
 
     private static void WriteBackendEnv()
@@ -822,7 +983,9 @@ static class SetupProgram
             "FRONTEND_DIR=" + Path.Combine(installDir, "app", "frontend", "dist") + "\r\n" +
             "BACKUP_DIR=" + Path.Combine(installDir, "data", "backups") + "\r\n" +
             "PG_BIN=" + PgBin + "\r\n";
-        File.WriteAllText(Path.Combine(BackendDir, ".env"), env);
+        string envPath = Path.Combine(BackendDir, ".env");
+        File.WriteAllText(envPath, env);
+        LockDownSecrets(envPath);
     }
 
     private static void EnsureDatabase(Action<string, int> progress)
@@ -1132,6 +1295,7 @@ sealed class SetupForm : Form
     private readonly ProgressBar progressBar;
     private readonly Button installButton;
     private readonly CheckBox launchCheck;
+    private readonly CheckBox autostartCheck;
     private readonly TextBox pathBox;
     private readonly RadioButton serverRadio;
     private readonly RadioButton terminalRadio;
@@ -1141,7 +1305,7 @@ sealed class SetupForm : Form
     public SetupForm()
     {
         Text = "City Square POS Setup";
-        ClientSize = new Size(560, 448);
+        ClientSize = new Size(560, 486);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -1250,8 +1414,16 @@ sealed class SetupForm : Form
         launchCheck.Location = new Point(26, 294);
         Controls.Add(launchCheck);
 
+        autostartCheck = new CheckBox();
+        autostartCheck.Text = "Start this terminal's app automatically after Windows sign-in";
+        autostartCheck.Checked = true;
+        autostartCheck.Enabled = false;
+        autostartCheck.AutoSize = true;
+        autostartCheck.Location = new Point(26, 320);
+        Controls.Add(autostartCheck);
+
         progressBar = new ProgressBar();
-        progressBar.Location = new Point(26, 326);
+        progressBar.Location = new Point(26, 356);
         progressBar.Width = 508;
         progressBar.Height = 16;
         Controls.Add(progressBar);
@@ -1260,7 +1432,7 @@ sealed class SetupForm : Form
         statusLabel.Text = "Ready to install.";
         statusLabel.ForeColor = Color.FromArgb(75, 85, 99);
         statusLabel.AutoSize = true;
-        statusLabel.Location = new Point(26, 350);
+        statusLabel.Location = new Point(26, 380);
         Controls.Add(statusLabel);
 
         installButton = new Button();
@@ -1271,14 +1443,14 @@ sealed class SetupForm : Form
         installButton.FlatStyle = FlatStyle.Flat;
         installButton.FlatAppearance.BorderSize = 0;
         installButton.Size = new Size(120, 38);
-        installButton.Location = new Point(414, 390);
+        installButton.Location = new Point(414, 420);
         installButton.Click += InstallClick;
         Controls.Add(installButton);
 
         Button cancel = new Button();
         cancel.Text = "Close";
         cancel.Size = new Size(100, 38);
-        cancel.Location = new Point(302, 390);
+        cancel.Location = new Point(302, 420);
         cancel.Click += delegate { Close(); };
         Controls.Add(cancel);
     }
@@ -1288,6 +1460,7 @@ sealed class SetupForm : Form
         bool terminal = terminalRadio.Checked;
         serverBox.Enabled = terminal;
         serverHint.Enabled = terminal;
+        autostartCheck.Enabled = terminal;
         launchCheck.Text = terminal
             ? "Open the Waiter app when installation finishes"
             : "Open the Staff app when installation finishes";
@@ -1333,6 +1506,7 @@ sealed class SetupForm : Form
 
         installButton.Enabled = false;
         launchCheck.Enabled = false;
+        autostartCheck.Enabled = false;
         pathBox.Enabled = false;
         serverRadio.Enabled = false;
         terminalRadio.Enabled = false;
@@ -1341,6 +1515,7 @@ sealed class SetupForm : Form
         progressBar.Value = 0;
 
         SetArguments(chosen, launchCheck.Checked ? (terminal ? "waiter" : "staff") : "none",
+            terminal && autostartCheck.Checked ? "waiter" : "none",
             terminal ? serverAddress : "");
 
         Thread worker = new Thread(delegate()
@@ -1359,6 +1534,11 @@ sealed class SetupForm : Form
                               "Two apps are now on your desktop:\r\n" +
                               "• City Square POS (Staff)\r\n" +
                               "• City Square POS (Waiter)\r\n\r\n" +
+                              (autostartCheck.Checked
+                                  ? "The app opens automatically after Windows sign-in and " +
+                                    "waits for the main server, so after a power cut no " +
+                                    "one has to start anything by hand.\r\n\r\n"
+                                  : "") +
                               "The main server PC must be switched on and on the same " +
                               "network. The connection is encrypted (HTTPS)."
                             : "City Square POS is installed as the main server.\r\n\r\n" +
@@ -1386,6 +1566,7 @@ sealed class SetupForm : Form
                         "City Square POS Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     installButton.Enabled = true;
                     launchCheck.Enabled = true;
+                    autostartCheck.Enabled = terminalRadio.Checked;
                     pathBox.Enabled = true;
                     serverRadio.Enabled = true;
                     terminalRadio.Enabled = true;
@@ -1397,14 +1578,16 @@ sealed class SetupForm : Form
         worker.Start();
     }
 
-    private static void SetArguments(string chosenDir, string launch, string server)
+    private static void SetArguments(string chosenDir, string launch, string autostart,
+        string server)
     {
         // Silent parser is reused so the path/launch choice follows one code path.
         // /SERVER= is always passed so switching an existing terminal back to
         // server drops the stored terminal address.
         string[] args = new string[]
         {
-            "/SILENT", "/DIR=" + chosenDir, "/LAUNCH=" + launch, "/SERVER=" + server,
+            "/SILENT", "/DIR=" + chosenDir, "/LAUNCH=" + launch,
+            "/AUTOSTART=" + autostart, "/SERVER=" + server,
         };
         typeof(SetupProgram).GetMethod("ParseArgs", BindingFlags.NonPublic | BindingFlags.Static)
             .Invoke(null, new object[] { args });

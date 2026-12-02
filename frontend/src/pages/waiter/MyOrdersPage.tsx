@@ -8,6 +8,7 @@ import {
   getBillGroup,
 } from '../../lib/waiter.api';
 import type { FullOrder, BillGroupDetail } from '../../lib/waiter.api';
+import { Loading } from '../../components/Loading';
 import './MyOrdersPage.css';
 
 interface OrderRow {
@@ -258,7 +259,7 @@ export function MyOrdersPage() {
       )}
 
       {error && <div className="error">{error}</div>}
-      {!orders && !error && <p className="muted" style={{ marginTop: 24 }}>Loading…</p>}
+      {!orders && !error && <Loading label="Loading your orders…" variant="rows" rows={4} />}
       {orders && visibleRows.length === 0 && (
         <p className="muted" style={{ marginTop: 24 }}>
           {query.trim() ? 'No orders match your search.' : 'No orders yet.'}
@@ -313,7 +314,7 @@ export function MyOrdersPage() {
 
                       {isExpanded && (
                         <div className="order-details">
-                          {isLoading && <p className="muted">Loading details…</p>}
+                          {isLoading && <Loading label="Loading details…" variant="inline" />}
                           {detail && (
                             <>
                               <div className="detail-line">

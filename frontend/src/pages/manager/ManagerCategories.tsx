@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageSearch } from '../../components/PageSearch';
+import { Loading } from '../../components/Loading';
 import {
   listCategoriesFull,
   createCategory,
@@ -177,7 +178,7 @@ export function ManagerCategories() {
       {error && <div className="error">{error}</div>}
       {toast && <div className="toast">{toast}</div>}
 
-      {!categories && !error && <p className="muted">Loading…</p>}
+      {!categories && !error && <Loading label="Loading categories…" variant="rows" />}
       {categories && categories.length === 0 && (
         <p className="muted">No categories yet.</p>
       )}

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth, homePathForRole } from '../auth/AuthContext';
 import { DEFAULT_LOGO, useBranding } from '../branding/BrandingContext';
+import { loginPathForTerminal } from '../lib/terminal';
 import './AboutPage.css';
 
 const CONTACT = [
@@ -40,10 +41,30 @@ const CONTACT = [
   },
 ];
 
+const HIGHLIGHTS = [
+  {
+    title: 'Works on your own network',
+    text: 'Tables, orders and printing keep running on the restaurant LAN, without depending on the internet.',
+  },
+  {
+    title: 'Every station in sync',
+    text: 'Waiter, cashier, kitchen and manager screens share one live database on the main server.',
+  },
+  {
+    title: 'Receipts and reports',
+    text: 'Thermal receipt printing, daily sales reports and best-seller rankings by quantity sold.',
+  },
+  {
+    title: 'Backups you control',
+    text: 'Back up and restore the database from the manager screens, or to a cloud folder you choose.',
+  },
+];
+
 export function AboutPage() {
   const { user } = useAuth();
   const { branding } = useBranding();
-  const backTo = user ? homePathForRole(user.role) : '/login';
+  // Waiters arrive from /w/login and must return there, not to the staff login.
+  const backTo = user ? homePathForRole(user.role) : loginPathForTerminal();
 
   return (
     <main className="page about-page">
@@ -54,10 +75,16 @@ export function AboutPage() {
             alt={`${branding.restaurantName} logo`}
             className="about-logo about-logo-img"
           />
-          <div>
-            <h1>About {branding.restaurantName} POS</h1>
-            <p>Restaurant point-of-sale system · Version 1.0</p>
+          <div className="about-header-text">
+            <h1>{branding.restaurantName} POS</h1>
+            <p>Restaurant point-of-sale system · Version 1.0.0</p>
           </div>
+          <Link to={backTo} className="about-back-top">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M19 12H5m6-6-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Back to app
+          </Link>
         </header>
 
         <section className="about-owner" aria-labelledby="about-owner-name">
@@ -66,27 +93,39 @@ export function AboutPage() {
           <p>For support, upgrades or custom features, reach out on any of the contacts below.</p>
         </section>
 
-        <ul className="about-contact">
-          {CONTACT.map((c) => (
-            <li key={c.label}>
-              <a
-                className="about-contact-row"
-                href={c.href}
-                target={c.external ? '_blank' : undefined}
-                rel={c.external ? 'noreferrer' : undefined}
-              >
-                <span className="about-contact-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="currentColor">{c.icon}</svg>
-                </span>
-                <span className="about-contact-text">
-                  <span className="about-contact-label">{c.label}</span>
-                  <span className="about-contact-value">{c.value}</span>
-                </span>
-                <span className="about-contact-arrow" aria-hidden="true">›</span>
-              </a>
-            </li>
+        <section className="about-highlights" aria-label="What the system does">
+          {HIGHLIGHTS.map((h) => (
+            <div className="about-highlight" key={h.title}>
+              <h3>{h.title}</h3>
+              <p>{h.text}</p>
+            </div>
           ))}
-        </ul>
+        </section>
+
+        <section className="about-contact-section" aria-label="Contact details">
+          <span className="about-eyebrow">Contact</span>
+          <ul className="about-contact">
+            {CONTACT.map((c) => (
+              <li key={c.label}>
+                <a
+                  className="about-contact-row"
+                  href={c.href}
+                  target={c.external ? '_blank' : undefined}
+                  rel={c.external ? 'noreferrer' : undefined}
+                >
+                  <span className="about-contact-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="currentColor">{c.icon}</svg>
+                  </span>
+                  <span className="about-contact-text">
+                    <span className="about-contact-label">{c.label}</span>
+                    <span className="about-contact-value">{c.value}</span>
+                  </span>
+                  <span className="about-contact-arrow" aria-hidden="true">›</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <footer className="about-footer">
           <span>© {new Date().getFullYear()} City Square POS</span>

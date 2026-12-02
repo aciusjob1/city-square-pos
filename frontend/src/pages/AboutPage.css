@@ -1,5 +1,5 @@
 .about-page {
-  max-width: 760px;
+  max-width: 860px;
   padding: 28px 20px 64px;
 }
 
@@ -8,50 +8,89 @@
   border: 1px solid #e5e7eb;
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(17, 24, 39, 0.07);
-  padding: 28px;
+  overflow: hidden;
+  animation: about-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes about-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
 
 .about-header {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #f3f4f6;
+  padding: 24px 28px;
+  background: linear-gradient(120deg, #0b1220 0%, #111827 55%, #1e293b 100%);
+  color: #f8fafc;
+}
+
+.about-header-text {
+  min-width: 0;
 }
 
 .about-logo {
-  width: 60px;
-  height: 60px;
-  flex: 0 0 60px;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
   display: grid;
   place-items: center;
-  border-radius: 16px;
-  background: linear-gradient(140deg, #2563eb, #1e40af);
-  color: #fff;
-  font-size: 1.4rem;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  object-fit: cover;
-}
-
-.about-logo-img {
-  background: #f3f4f6;
+  border-radius: 14px;
+  background: #fff;
+  object-fit: contain;
+  padding: 4px;
 }
 
 .about-header h1 {
   font-size: 1.35rem;
   letter-spacing: -0.3px;
   margin: 0 0 4px;
+  font-weight: 700;
 }
 
 .about-header p {
   margin: 0;
-  color: #6b7280;
-  font-size: 0.9rem;
+  color: #94a3b8;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.about-back-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background var(--dur-fast, 120ms) var(--ease, ease),
+    border-color var(--dur-fast, 120ms) var(--ease, ease),
+    color var(--dur-fast, 120ms) var(--ease, ease);
+}
+
+.about-back-top:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(148, 163, 184, 0.55);
+  color: #fff;
+  text-decoration: none;
+}
+
+.about-back-top svg {
+  width: 16px;
+  height: 16px;
 }
 
 .about-owner {
-  padding: 24px 0 8px;
+  padding: 26px 28px 4px;
 }
 
 .about-eyebrow {
@@ -65,7 +104,7 @@
 }
 
 .about-owner h2 {
-  font-size: 1.55rem;
+  font-size: 1.5rem;
   letter-spacing: -0.4px;
   margin: 0 0 8px;
 }
@@ -74,14 +113,45 @@
   margin: 0;
   color: #4b5563;
   font-size: 0.95rem;
-  max-width: 56ch;
+  max-width: 60ch;
+}
+
+.about-highlights {
+  display: grid;
+  gap: 10px;
+  padding: 20px 28px 4px;
+}
+
+.about-highlight {
+  padding: 14px 16px;
+  border: 1px solid #eef2f7;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.about-highlight h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.about-highlight p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #556076;
+}
+
+.about-contact-section {
+  padding: 22px 28px 0;
 }
 
 .about-contact {
   list-style: none;
   display: grid;
   gap: 10px;
-  margin: 20px 0 8px;
+  margin: 12px 0 0;
   padding: 0;
 }
 
@@ -92,17 +162,20 @@
   padding: 13px 16px;
   border: 1px solid #e5e7eb;
   border-radius: 12px;
-  background: #f9fafb;
+  background: #fff;
   color: #111827;
   text-decoration: none;
-  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+  transition:
+    border-color var(--dur-base, 180ms) var(--ease, ease),
+    background var(--dur-base, 180ms) var(--ease, ease),
+    box-shadow var(--dur-base, 180ms) var(--ease, ease);
 }
 
 .about-contact-row:hover {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #bfdbfe;
+  background: #f8fbff;
+  box-shadow: 0 6px 16px -12px rgba(37, 99, 235, 0.45);
   text-decoration: none;
-  transform: translateY(-1px);
 }
 
 .about-contact-icon {
@@ -112,8 +185,8 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #fff;
-  border: 1px solid #e5e7eb;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
   color: #2563eb;
 }
 
@@ -155,9 +228,10 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-top: 22px;
-  padding-top: 18px;
+  margin-top: 24px;
+  padding: 18px 28px;
   border-top: 1px solid #f3f4f6;
+  background: #fcfcfd;
   color: #6b7280;
   font-size: 0.85rem;
 }
@@ -167,6 +241,10 @@
 }
 
 @media (min-width: 720px) {
+  .about-highlights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .about-contact {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -177,32 +255,57 @@
     padding: 16px 14px 48px;
   }
 
-  .about-card {
-    padding: 20px 16px;
-    border-radius: 14px;
-  }
-
   .about-header {
+    flex-wrap: wrap;
     gap: 12px;
+    padding: 20px 16px;
   }
 
   .about-logo {
-    width: 50px;
-    height: 50px;
-    flex-basis: 50px;
-    font-size: 1.15rem;
+    width: 48px;
+    height: 48px;
+    flex-basis: 48px;
+    border-radius: 12px;
   }
 
   .about-header h1 {
-    font-size: 1.15rem;
+    font-size: 1.12rem;
+  }
+
+  .about-back-top {
+    margin-left: 0;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .about-owner {
+    padding: 20px 16px 2px;
   }
 
   .about-owner h2 {
-    font-size: 1.3rem;
+    font-size: 1.25rem;
+  }
+
+  .about-highlights {
+    padding: 16px 16px 2px;
+  }
+
+  .about-contact-section {
+    padding: 18px 16px 0;
   }
 
   .about-contact-row {
     padding: 12px;
     gap: 12px;
+  }
+
+  .about-footer {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-card {
+    animation: none;
   }
 }

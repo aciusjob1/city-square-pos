@@ -6,7 +6,8 @@ dist/
 playwright-probe.mjs
 installer/build/
 installer/out/
-backups/
+/backups/
+/backend/backups/
 .tmp-backups/
 
 # Local runtime data and bundled database server

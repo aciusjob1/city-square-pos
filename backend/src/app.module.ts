@@ -16,11 +16,14 @@ import { StockModule } from './stock/stock.module';
 import { DayModule } from './day/day.module';
 import { BackupsModule } from './backups/backups.module';
 import { TlsModule } from './tls/tls.module';
+import { DiscoveryModule } from './discovery/discovery.module';
+import { AuditModule } from './audit/audit.module';
 
 @Module({
   imports: [
     DatabaseModule,
     NetworkModule,
+    AuditModule,
     AuthModule,
     UsersModule,
     HealthModule,
@@ -36,6 +39,7 @@ import { TlsModule } from './tls/tls.module';
     DayModule,
     BackupsModule,
     TlsModule,
+    DiscoveryModule,
   ],
 })
 export class AppModule {}

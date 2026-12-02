@@ -30,6 +30,7 @@ export class ReportsController {
     @Query('search') search?: string,
     @Query('waiterId') waiterId?: string,
     @Query('productId') productId?: string,
+    @Query('categoryId') categoryId?: string,
     @Query('granularity') granularity?: string,
   ) {
     const today = new Date().toISOString().slice(0, 10);
@@ -51,6 +52,7 @@ export class ReportsController {
         granularity
           ? (granularity as 'day' | 'week' | 'month' | 'year')
           : undefined,
+        parseUuid(categoryId, 'categoryId'),
       );
     } catch (e: any) {
       throw new BadRequestException(e.message);

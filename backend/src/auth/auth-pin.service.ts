@@ -17,6 +17,7 @@ interface PinUserRow {
   full_name: string;
   role_name: string;
   pin_hash: string;
+  token_version: number;
 }
 
 @Injectable()
@@ -67,7 +68,7 @@ export class AuthPinService {
 
     const found = await this.db.query<PinUserRow>(
       `SELECT u.id, u.username, u.full_name,
-              r.name AS role_name, u.pin_hash
+              r.name AS role_name, u.pin_hash, u.token_version
          FROM users u
          JOIN roles r ON r.id = u.role_id
         WHERE u.pin_lookup = $1
@@ -93,7 +94,12 @@ export class AuthPinService {
       [user.id],
     );
 
-    const payload = { sub: user.id, username: user.username, role: user.role_name };
+    const payload = {
+      sub: user.id,
+      username: user.username,
+      role: user.role_name,
+      tv: user.token_version ?? 0,
+    };
     const token = await this.jwt.signAsync(payload);
 
     this.logger.log(`PIN login OK: ${user.username} from ${ipAddress}`);

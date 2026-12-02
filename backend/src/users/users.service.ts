@@ -3,6 +3,7 @@ import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { validatePasswordStrength } from '../common/utils/password';
 import { DatabaseService } from '../database/database.service';
+import { AuditService } from '../audit/audit.service';
 import { getPinPepper } from '../common/config';
 
 export interface UserRow {
@@ -15,6 +16,7 @@ export interface UserRow {
   role_name: string;
   is_active: boolean;
   last_login_at: Date | null;
+  token_version: number;
 }
 
 export interface AuthUser {
@@ -25,12 +27,16 @@ export interface AuthUser {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   async findByUsername(username: string): Promise<UserRow | null> {
     const r = await this.db.query<UserRow>(
       `SELECT u.id, u.username, u.email, u.password_hash, u.full_name,
-              u.role_id, r.name AS role_name, u.is_active, u.last_login_at
+              u.role_id, r.name AS role_name, u.is_active, u.last_login_at,
+              u.token_version
          FROM users u
          JOIN roles r ON r.id = u.role_id
         WHERE u.username = $1
@@ -43,7 +49,8 @@ export class UsersService {
   async findById(id: string): Promise<UserRow | null> {
     const r = await this.db.query<UserRow>(
       `SELECT u.id, u.username, u.email, u.password_hash, u.full_name,
-              u.role_id, r.name AS role_name, u.is_active, u.last_login_at
+              u.role_id, r.name AS role_name, u.is_active, u.last_login_at,
+              u.token_version
          FROM users u
          JOIN roles r ON r.id = u.role_id
         WHERE u.id = $1
@@ -160,7 +167,7 @@ export class UsersService {
           input.pin ? new Date() : null,
         ],
       );
-      return {
+      const created = {
         id: r.rows[0].id,
         username: r.rows[0].username,
         fullName: r.rows[0].full_name,
@@ -168,8 +175,15 @@ export class UsersService {
         role: input.role,
         isActive: r.rows[0].is_active,
       };
-    } catch (e: any) {
-      if (e.code === '23505') {
+      await this.audit.record({
+        actorUserId: actor.userId,
+        action: 'user.create',
+        entityType: 'user',
+        entityId: created.id,
+        after: { username: created.username, fullName: created.fullName, role: created.role },
+      });
+      return created;
+    } catch (e: any) {      if (e.code === '23505') {
         const constraint = e.constraint || '';
         if (constraint.includes('username')) throw new ConflictException({ code: 'DUPLICATE_USERNAME', message: 'Username already exists' });
         if (constraint.includes('email')) throw new ConflictException({ code: 'DUPLICATE_EMAIL', message: 'Email already exists' });
@@ -245,6 +259,11 @@ export class UsersService {
     }
 
     if (sets.length === 0) throw new BadRequestException('No fields to update');
+    // Credential or role changes end every session signed in with the old
+    // token; the user re-authenticates with the new credentials.
+    if (input.password !== undefined || input.pin !== undefined || roleChanged) {
+      sets.push('token_version = token_version + 1');
+    }
     sets.push(`updated_at = now()`);
     params.push(id);
 
@@ -255,7 +274,7 @@ export class UsersService {
         params,
       );
       const u = r.rows[0];
-      return {
+      const updated = {
         id: u.id,
         username: u.username,
         fullName: u.full_name,
@@ -263,6 +282,27 @@ export class UsersService {
         role: nextRole,
         isActive: u.is_active,
       };
+      const changedFields = Object.keys(input).filter((k) => input[k as keyof typeof input] !== undefined);
+      await this.audit.record({
+        actorUserId: actor.userId,
+        action: 'user.update',
+        entityType: 'user',
+        entityId: id,
+        before: {
+          fullName: target.full_name,
+          email: target.email,
+          role: target.role_name,
+          isActive: target.is_active,
+        },
+        after: {
+          fullName: updated.fullName,
+          email: updated.email,
+          role: updated.role,
+          isActive: updated.isActive,
+          changedFields,
+        },
+      });
+      return updated;
     } catch (e: any) {
       if (e.code === '23505' && (e.constraint || '').includes('email')) {
         throw new ConflictException({ code: 'DUPLICATE_EMAIL', message: 'Email already exists' });
@@ -293,9 +333,18 @@ export class UsersService {
 
     const hash = await bcrypt.hash(newPassword, 10);
     await this.db.query(
-      'UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2',
+      `UPDATE users
+          SET password_hash = $1, token_version = token_version + 1, updated_at = now()
+        WHERE id = $2`,
       [hash, id],
     );
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'user.password_reset',
+      entityType: 'user',
+      entityId: id,
+      after: { username: target.username, sessionsRevoked: true },
+    });
     return { ok: true };
   }
 
@@ -311,9 +360,19 @@ export class UsersService {
 
     try {
       await this.db.query(
-        'UPDATE users SET pin_hash = $1, pin_lookup = $2, pin_set_at = now(), updated_at = now() WHERE id = $3',
+        `UPDATE users
+            SET pin_hash = $1, pin_lookup = $2, pin_set_at = now(),
+                token_version = token_version + 1, updated_at = now()
+          WHERE id = $3`,
         [pinHash, pinLookup, id],
       );
+      await this.audit.record({
+        actorUserId: actor.userId,
+        action: 'user.pin_set',
+        entityType: 'user',
+        entityId: id,
+        after: { username: target.username, sessionsRevoked: true },
+      });
       return { ok: true };
     } catch (e: any) {
       if (e.code === '23505' && (e.constraint || '').includes('pin_lookup')) {
@@ -332,10 +391,18 @@ export class UsersService {
       'UPDATE users SET is_active = true, updated_at = now() WHERE id = $1',
       [id],
     );
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'user.activate',
+      entityType: 'user',
+      entityId: id,
+      after: { username: target.username },
+    });
     return { id, isActive: true };
   }
 
-  async deactivate(id: string, actor: AuthUser) {    const target = await this.findById(id);
+  async deactivate(id: string, actor: AuthUser) {
+    const target = await this.findById(id);
     if (!target) throw new NotFoundException('User not found');
     if (actor.userId === id) throw new BadRequestException('Cannot deactivate your own account');
     this.assertCanActOn(actor, target.role_name);
@@ -354,6 +421,35 @@ export class UsersService {
       'UPDATE users SET is_active = false, updated_at = now() WHERE id = $1',
       [id],
     );
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'user.deactivate',
+      entityType: 'user',
+      entityId: id,
+      after: { username: target.username },
+    });
     return { id, isActive: false };
+  }
+
+  async revokeSessions(id: string, actor: AuthUser) {
+    const target = await this.findById(id);
+    if (!target) throw new NotFoundException('User not found');
+    if (actor.userId === id) {
+      throw new BadRequestException('Use Sign out on this terminal to end your own session');
+    }
+    this.assertCanActOn(actor, target.role_name);
+
+    await this.db.query(
+      'UPDATE users SET token_version = token_version + 1, updated_at = now() WHERE id = $1',
+      [id],
+    );
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'user.sessions_revoked',
+      entityType: 'user',
+      entityId: id,
+      after: { username: target.username },
+    });
+    return { id, ok: true };
   }
 }

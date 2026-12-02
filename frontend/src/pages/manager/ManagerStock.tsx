@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PageSearch } from '../../components/PageSearch';
+import { Loading } from '../../components/Loading';
 import {
   listStockBalances,
   listProductsFull,
@@ -286,7 +287,7 @@ export function ManagerStock() {
         </section>
       )}
 
-      {!rows && !error && <p className="muted">Loading…</p>}
+      {!rows && !error && <Loading label="Loading stock levels…" />}
 
       {rows && rows.length === 0 && (
         <p className="muted">

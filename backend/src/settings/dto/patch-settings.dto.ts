@@ -1,4 +1,6 @@
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import {
+  IsIn, IsObject, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf,
+} from 'class-validator';
 
 export class PatchSettingsDto {
   @IsOptional()
@@ -41,4 +43,12 @@ export class PatchSettingsDto {
   @IsOptional()
   @IsIn(['ALL', 'WIRED'])
   network_access?: 'ALL' | 'WIRED';
+
+  @IsOptional()
+  @IsIn(['COMPACT', 'STANDARD'])
+  receipt_density?: 'COMPACT' | 'STANDARD';
+
+  @IsOptional()
+  @IsObject()
+  idle_timeouts?: Record<string, number>;
 }

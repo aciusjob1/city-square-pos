@@ -24,7 +24,7 @@ const STATION_FOR_SETTING: Record<string, string> = {
 };
 
 const PRINTER_SELECT = `
-  SELECT p.id, p.name, p.ip_address, p.port, p.is_active, p.type,
+  SELECT p.id, p.name, p.ip_address, p.port, p.is_active, p.type, p.paper_width,
          COALESCE(array_agg(ps.station::text ORDER BY ps.station)
                   FILTER (WHERE ps.station IS NOT NULL), '{}') AS stations
     FROM printers p
@@ -39,6 +39,7 @@ function toDto(p: any) {
     stations: p.stations ?? [],
     isActive: p.is_active,
     type: p.type,
+    paperWidth: Number(p.paper_width ?? 80),
   };
 }
 
@@ -98,8 +99,8 @@ export class PrintersController {
     const stations = Array.from(new Set(dto.stations));
     const id = await this.db.transaction(async (client) => {
       const inserted = await client.query(
-        `INSERT INTO printers (name, ip_address, port, type, is_active)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO printers (name, ip_address, port, type, is_active, paper_width)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id`,
         [
           name,
@@ -107,6 +108,7 @@ export class PrintersController {
           dto.port ?? 9100,
           dto.type,
           dto.isActive ?? true,
+          dto.paperWidth ?? 80,
         ],
       );
       const printerId = inserted.rows[0].id;
@@ -218,6 +220,7 @@ export class PrintersController {
     if (dto.port !== undefined) { sets.push(`port = $${i++}`); params.push(dto.port); }
     if (dto.isActive !== undefined) { sets.push(`is_active = $${i++}`); params.push(dto.isActive); }
     if (dto.type !== undefined) { sets.push(`type = $${i++}`); params.push(dto.type); }
+    if (dto.paperWidth !== undefined) { sets.push(`paper_width = $${i++}`); params.push(dto.paperWidth); }
     if (sets.length === 0 && dto.stations === undefined) {
       throw new BadRequestException('No fields to update');
     }

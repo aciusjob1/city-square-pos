@@ -60,6 +60,14 @@ export class UsersController {
     return this.users.activate(id, req.user);
   }
 
+  @Post(':id/sessions/revoke')
+  revokeSessions(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: { user: AuthUser },
+  ) {
+    return this.users.revokeSessions(id, req.user);
+  }
+
   @Delete(':id')
   deactivate(
     @Param('id', new ParseUUIDPipe()) id: string,

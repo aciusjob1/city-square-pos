@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { changeMyPassword } from '../lib/auth.api';
+import { useAuth } from '../auth/AuthContext';
 
 interface Props {
   onClose: () => void;
 }
 
 export function ChangePasswordDialog({ onClose }: Props) {
+  const { adoptToken } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -50,6 +52,8 @@ export function ChangePasswordDialog({ onClose }: Props) {
       setError(res.errorMessage ?? 'Could not change the password');
       return;
     }
+    // Other terminals were signed out; keep this one on the replacement token.
+    if (res.data?.accessToken) adoptToken(res.data.accessToken);
     setDone(true);
   }
 

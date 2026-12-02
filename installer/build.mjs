@@ -50,7 +50,11 @@ robocopy(path.join(auditDir, 'frontend', 'dist'), path.join(payloadDir, 'app', '
 
 const nodeStage = path.join(payloadDir, 'runtime', 'node');
 fs.mkdirSync(nodeStage, { recursive: true });
-fs.copyFileSync('C:\\Program Files\\nodejs\\node.exe', path.join(nodeStage, 'node.exe'));
+const nodeExeSource = fs.existsSync('C:\\Program Files\\nodejs\\node.exe')
+  ? 'C:\\Program Files\\nodejs\\node.exe'
+  : process.execPath;
+console.log(`Staging Node runtime from ${nodeExeSource}`);
+fs.copyFileSync(nodeExeSource, path.join(nodeStage, 'node.exe'));
 
 const pgsqlSource = path.join(auditDir, 'pg17', 'pgsql');
 const pgsqlStage = path.join(payloadDir, 'runtime', 'pgsql');
@@ -105,6 +109,7 @@ run(csc, [
   '/optimize+',
   '/out:' + setupExe,
   '/win32icon:' + iconFile,
+  '/win32manifest:' + path.join(installerDir, 'src', 'Setup.exe.manifest'),
   '/resource:' + path.join(installerDir, 'assets', 'app-logo.png') + ',Setup.Logo.png',
   '/r:System.Windows.Forms.dll',
   '/r:System.Drawing.dll',

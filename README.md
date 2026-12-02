@@ -46,7 +46,7 @@ HTTPS API and web app); every other PC, tablet or phone on the same network is a
 | Printing | Network (raw TCP) and OS-spooler printers, kitchen/bar routing, print jobs log |
 | Stock | Stock-managed products, purchase receipts, counts, low-stock filter, restock |
 | Recipes | Ingredient pools, product recipes, fractional piece quantities (e.g. 1/4 chicken) |
-| Reports | Sales summary with product/waiter cross-filters and day/week/month/year grouping |
+| Reports | Sales summary with product/waiter/category cross-filters and day/week/month/year grouping |
 | Business day | Open/close/rollover, automatic or manual, day-scoped dashboards |
 | Users | Roles, activation, password reset, waiter PINs, self-service password change |
 | Branding | Restaurant name, logo and ticket name |
@@ -113,6 +113,7 @@ For the installed app (no tooling needed on the target PC):
 - 4 GB RAM (8 GB recommended)
 - ~500 MB free disk for the app, plus room for the database and backups
 - A wired or wireless network shared by the server and terminals
+- No internet connection is required (see [5.6 Offline operation](#56-offline-operation))
 
 For development and building:
 
@@ -159,6 +160,26 @@ Terminals require the main server to be switched on and on the same network.
 Open `https://<server-ip>:3000` in the browser. Before first use, install the
 certificate (see [section 6](#6-https-and-certificates)). The layout is
 responsive: waiters get the floor/PIN screens, managers get the sidebar.
+Every signed-in surface shares the same glass top bar; on wide screens staff
+get a collapsible side rail (icon-only when collapsed) and on phones and
+tablets the same rail slides in as a drawer from the top-bar menu button.
+Waiters get their sections (Tables, My Orders, My Sales, Print Jobs, About)
+directly in the top bar — labels collapse to icons on narrow screens — so
+floor staff never open a drawer to move around.
+
+The top bar also shows a live connection dot. Every terminal probes the server
+`/api/health/live` endpoint (sub-second pings, fast retries while down), so if
+the main server loses power the app shows a red "Server not reachable" banner
+within a few seconds and keeps retrying. When the server comes back the dot
+turns green, a "Back online" banner offers a one-click data reload, and open
+screens keep working without a manual sign-in.
+
+While a waiter takes an order, the live order review (already-sent lines, new
+items with steppers, running total) is always visible: as a sticky side panel
+from 1024 px wide — which covers 1366×768 terminals at 125% scaling — with a
+"Hide review / Live review" toggle, and as the bottom Review sheet on phones
+and tablets. The panel is local to the waiter's own screen; nothing is sent to
+the server until "Send to kitchen".
 
 ### 5.4 Silent / scripted install
 
@@ -178,6 +199,7 @@ CitySquarePOS-Setup.exe /S /PORT=3010 /DBPORT=55433
 | `/S`, `/SILENT` | No UI |
 | `/DIR=<path>` | Install folder |
 | `/LAUNCH=staff\|waiter\|none` | Which app to open when done (default `none`) |
+| `/AUTOSTART=<mode>` | Terminal sign-in autostart: `auto` (default — the launch app, else waiter), `waiter`, `staff` or `none` |
 | `/SERVER=<host:port>` | Terminal mode; clear it (`/SERVER=`) to turn a PC back into a server |
 | `/PORT=<n>` | HTTPS app port (default 3000) |
 | `/DBPORT=<n>` | PostgreSQL port (default 55432) |
@@ -185,6 +207,50 @@ CitySquarePOS-Setup.exe /S /PORT=3010 /DBPORT=55433
 Installing over an existing install is the supported upgrade path. It stops the
 running app, keeps the database, JWT secret, configuration and certificate, and
 replaces only the program files.
+
+### 5.5 Cold boot and power cuts
+
+Everything reconnects by itself after power returns, regardless of the order
+the PCs and the switch come up in.
+
+- **Main server** — Setup registers a `CitySquarePOS Server` scheduled task
+  (boot trigger, 10 s delay, restarts on failure) plus an HKCU Run entry, so
+  PostgreSQL and the backend start after boot even before anyone signs in.
+- **Terminals** — Setup writes an HKCU Run entry (unless `/AUTOSTART=none`) that
+  starts the launcher with `waiter` or `staff` right after Windows sign-in.
+  The launcher probes the configured server address; if it does not answer it
+  shows a "Looking for the main server…" window with the attempt count, then
+  keeps retrying every 2 s: health probe → UDP discovery on port 3099 → save
+  the new address + refresh the certificate → health probe again. The app
+  opens automatically the moment the server answers, so a terminal never needs
+  a manual start. In background mode (`--no-browser`) it retries quietly for
+  up to 10 minutes and logs the attempts.
+
+### 5.6 Offline operation
+
+The system needs no internet connection. Everything it uses is on the LAN or
+inside the install folder:
+
+- The frontend bundles all CSS, SVG icons and the logo. It loads no web fonts,
+  CDNs or analytics; the only outward links are the phone/Instagram buttons in
+  About, and those leave the app only when clicked.
+- The backend talks only to the local PostgreSQL, the printers and the browser.
+- Terminals find the server by UDP broadcast (port 3099) and connect by IP, so
+  name resolution and an internet gateway are not required.
+- Windows usually labels a network without internet as **Public**. Setup's
+  firewall rules (TCP `app_port`, TCP `redirect_port`, UDP 3099) apply to the
+  Domain, Private and Public profiles, so terminals still connect.
+- Verified end to end with DNS blackholed: HTTPS sign-in, dashboard data,
+  `/api/health/live`, LAN-IP access and UDP discovery all worked with zero
+  external requests.
+
+Two things to watch in an offline-only shop:
+
+- PCs without internet do not synchronise their clock. Keep the server and
+  terminals' date and time correct — sessions, daily reports and printed
+  timestamps depend on it.
+- A Wi-Fi access point with "client isolation" blocks terminal-to-server
+  traffic. Use an Ethernet switch, or turn that feature off.
 
 Uninstall from **Apps and features**, or run:
 
@@ -412,7 +478,18 @@ CitySquarePOS.exe uninstall            rem remove shortcuts, trust entry, instal
 The launcher starts PostgreSQL and the backend if they are not running, waits
 for a health check, then opens the app. It pins the server certificate
 thumbprint and only tolerates an untrusted certificate for loopback/private-IP
-health probes.
+health probes. On the server PC a cold first start can take a couple of minutes
+(Windows scans the bundled runtime, and the backend stays silent until its last
+module loads), so the launcher shows a "Starting City Square POS…" window with
+a running timer and gives the backend up to 3 minutes before reporting a
+failure. The failure dialog includes the tail of `logs\backend.log` and offers
+to open the log folder.
+
+On a terminal, if the main server is unreachable the launcher opens the
+"Looking for the main server…" window (server address, attempt number, last
+check time) and retries health → UDP discovery (port 3099) → certificate
+refresh every 2 s, opening the app as soon as the server answers. With
+`--no-browser` it runs the same retry loop quietly for up to 10 minutes.
 
 ### 8.4 API overview
 
@@ -425,6 +502,7 @@ All routes are under `/api` and require a bearer token unless marked public.
 | `PATCH /api/auth/password` | Self-service password change |
 | `GET /api/auth/me` | Current user |
 | `GET /api/health` | Health probe (public) |
+| `GET /api/health/live` | Lightweight liveness ping used by terminal auto-reconnect |
 | `GET /api/tls/info`, `/api/tls/certificate` | Certificate info/download (public) |
 | `/api/orders` | Create, list, fetch, append items, cancel |
 | `/api/bill-groups` | Split/merge bill groups |
@@ -453,6 +531,22 @@ Two printer types are supported:
 Assign each printer one or both stations (**KITCHEN**, **BAR**) or **NONE** for
 receipts. Categories inherit their station, so an order containing kitchen and
 bar items is split into separate tickets automatically.
+
+Each printer also has a paper width: **80 mm (48 columns)** or
+**58 mm (32 columns)**. Set it per printer in **Settings → Printers**; receipts,
+bills and kitchen tickets re-wrap to the selected width, and the
+**Print jobs** preview renders on the same paper size.
+
+Ticket **length** is tuned separately in **Settings → Receipt length**:
+
+- **Compact** (default) — shortest usable ticket: tight header, short
+  `DD/MM HH:MM` timestamps, prices on the same row as the item, no redundant
+  subtotal row, and only a two-line feed before the cut. A typical receipt
+  prints ~30% fewer lines than the roomy layout.
+- **Standard** — the previous roomy spacing for sites that prefer it.
+
+The setting is server-side, so every terminal and printer follows it
+immediately; paper width is still controlled per printer.
 
 Set defaults for kitchen, bar and receipt printers in
 **Settings → Printers**. Failed jobs stay visible in **Print jobs** and can be
@@ -602,7 +696,8 @@ Notes:
 | --- | --- | --- |
 | "Your connection is not private" on the server PC | Certificate was issued before the current IP existed | Delete `data\tls\citysquare.*`, re-run Setup as Main server, reinstall terminals ([details](#63-if-the-servers-ip-address-changes)) |
 | Warning only on a phone/tablet | Device has not trusted the certificate | Download it from Settings → Connection security and install it |
-| Terminal shows "server did not start" | Terminal cannot reach the server | Check the server is running, same network, firewall allows TCP 3000 |
+| "The server did not start within 180 seconds" | Backend crashed or is stuck | The dialog shows the tail of `logs\backend.log`; open the log folder from the dialog |
+| Terminal shows "Cannot reach the main server" | Terminal cannot reach the server | Check the server is running, same network, firewall allows TCP 3000 |
 | `403 Cable connection required` | Network access is set to **Wired only** | Connect the device by Ethernet, or change **Settings → Network access** to **All** |
 | Login works, then everything 401s | `JWT_SECRET` changed | Sign in again |
 | Backend log says database unreachable | PostgreSQL not running or port conflict | Start the launcher, or check `db_port` in `config.ini` |

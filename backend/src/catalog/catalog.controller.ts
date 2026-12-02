@@ -49,8 +49,8 @@ export class CatalogController {
 
   @Post('products')
   @Roles('MANAGER', 'ADMIN')
-  createProduct(@Body() dto: CreateProductDto) {
-    return this.catalog.createProduct(dto);
+  createProduct(@Body() dto: CreateProductDto, @Req() req: { user: any }) {
+    return this.catalog.createProduct(dto, req.user);
   }
 
   // Front-of-house can only flip availability; price/category edits stay manager-only.
@@ -59,8 +59,9 @@ export class CatalogController {
   updateAvailability(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateAvailabilityDto,
+    @Req() req: { user: any },
   ) {
-    return this.catalog.updateProduct(id, { isAvailable: dto.isAvailable });
+    return this.catalog.updateProduct(id, { isAvailable: dto.isAvailable }, req.user);
   }
 
   @Patch('products/:id')
@@ -68,13 +69,17 @@ export class CatalogController {
   updateProduct(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateProductDto,
+    @Req() req: { user: any },
   ) {
-    return this.catalog.updateProduct(id, dto);
+    return this.catalog.updateProduct(id, dto, req.user);
   }
 
   @Delete('products/:id')
   @Roles('MANAGER', 'ADMIN')
-  deactivateProduct(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.catalog.deactivateProduct(id);
+  deactivateProduct(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: { user: any },
+  ) {
+    return this.catalog.deactivateProduct(id, req.user);
   }
 }

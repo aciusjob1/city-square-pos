@@ -6,6 +6,7 @@ import {
 } from '../../lib/day.api';
 import type { DayStatus } from '../../lib/day.api';
 import type { PrintJobFull } from '../../lib/waiter.api';
+import { Busy, Loading } from '../../components/Loading';
 import './ManagerHome.css';
 
 interface DailyReport {
@@ -21,6 +22,13 @@ interface DailyReport {
   byWaiter: Array<{ username: string; full_name: string; order_count: string; total: string }>;
   byHour: Array<{ hour: string; order_count: string; total: string }>;
   topProducts: Array<{ name: string; qty_sold: string; revenue: string }>;
+  byCategory?: Array<{
+    id: string;
+    name: string;
+    qty_sold: string;
+    revenue: string;
+    order_count?: string;
+  }>;
 }
 
 interface OrderRow {
@@ -123,6 +131,22 @@ export function ManagerHome() {
     return orders.filter((o) => !o.closedAt && !o.cancelledAt && o.status !== 'CANCELLED');
   }, [orders]);
 
+  const bbq = useMemo(() => {
+    if (!report) return null;
+    const row = (report.byCategory ?? []).find((c) =>
+      c.name.trim().toLowerCase().includes('bbq'),
+    );
+    const revenue = row ? parseFloat(row.revenue) : 0;
+    const total = parseFloat(report.summary.totalSales);
+    return {
+      name: row?.name.trim() ?? 'BBQ',
+      revenue,
+      qty: row ? parseInt(row.qty_sold, 10) : 0,
+      orders: row?.order_count ? parseInt(row.order_count, 10) : 0,
+      share: total > 0 ? Math.min(100, (revenue / total) * 100) : 0,
+    };
+  }, [report]);
+
   return (
     <div className="page manager-page manager-dashboard">
       <header className="manager-page-header">
@@ -131,7 +155,7 @@ export function ManagerHome() {
           <p className="subtitle">{new Date().toLocaleString()}</p>
         </div>
         <button className="manager-refresh" onClick={load} disabled={loading}>
-          {loading ? '↻ Loading…' : '↻ Refresh'}
+          {loading ? <Busy label="Refreshing…" /> : '↻ Refresh'}
         </button>
       </header>
 
@@ -148,6 +172,7 @@ export function ManagerHome() {
       </div>
 
       {error && <div className="error">{error}</div>}
+      {!report && !error && <Loading label="Preparing today's dashboard…" />}
 
       {day && (
         <section className="manager-section manager-day">
@@ -270,6 +295,30 @@ export function ManagerHome() {
             </div>
           </div>
 
+          {bbq && (
+            <section className="manager-bbq-card" aria-label="BBQ daily sales">
+              <div className="manager-bbq-glow" aria-hidden="true" />
+              <div className="manager-bbq-head">
+                <span className="manager-bbq-tag">{bbq.name} daily sales</span>
+                <span className="manager-bbq-date">{report.date}</span>
+              </div>
+              <div className="manager-bbq-value">
+                {report.currency} {bbq.revenue.toLocaleString()}
+              </div>
+              <div className="manager-bbq-meta">
+                <span><strong>{bbq.qty}</strong> sold</span>
+                <span><strong>{bbq.orders}</strong> order{bbq.orders === 1 ? '' : 's'}</span>
+                <span><strong>{bbq.share.toFixed(1)}%</strong> of day sales</span>
+              </div>
+              <div className="manager-bbq-track" aria-hidden="true">
+                <div style={{ width: `${Math.max(bbq.share, bbq.revenue > 0 ? 4 : 0)}%` }} />
+              </div>
+              {bbq.revenue === 0 && (
+                <p className="manager-bbq-empty">No BBQ sales recorded for this date yet.</p>
+              )}
+            </section>
+          )}
+
           <section className="manager-section">
             <h2>By Waiter</h2>
             {report.byWaiter.length === 0 ? (
@@ -305,7 +354,7 @@ export function ManagerHome() {
               <div className="manager-table-scroll">
                 <table className="manager-table">
                   <thead>
-                    <tr><th>Product</th><th>Qty</th><th>Revenue</th></tr>
+                    <tr><th>Product</th><th>Qty ▼</th><th>Revenue</th></tr>
                   </thead>
                   <tbody>
                     {report.topProducts.slice(0, 10).map((p) => (
@@ -319,7 +368,7 @@ export function ManagerHome() {
                 </table>
               </div>
             )}
-            <p className="muted">Top 10 products only — see Reports for the full breakdown.</p>
+            <p className="muted">Top 10 products by quantity sold — see Reports for the full breakdown.</p>
           </section>
         </>
       )}

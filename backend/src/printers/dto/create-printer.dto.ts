@@ -1,8 +1,8 @@
 import {
-  ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsEnum, IsInt, IsOptional,
+  ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional,
   IsString, Matches, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
-import { PRINTER_TYPE_NAMES, STATION_NAMES } from './update-printer.dto';
+import { PAPER_WIDTHS, PRINTER_TYPE_NAMES, STATION_NAMES } from './update-printer.dto';
 
 export class CreatePrinterDto {
   @IsString()
@@ -33,4 +33,8 @@ export class CreatePrinterDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsIn(PAPER_WIDTHS)
+  paperWidth?: 58 | 80;
 }

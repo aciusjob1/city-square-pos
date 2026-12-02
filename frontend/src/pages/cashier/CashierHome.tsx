@@ -5,6 +5,7 @@ import { getSalesSummary } from '../../lib/reports.api';
 import type { SalesSummary } from '../../lib/reports.api';
 import { getDayStatus, closeDay, openDay, rolloverDay } from '../../lib/day.api';
 import type { DayStatus } from '../../lib/day.api';
+import { Busy, Loading } from '../../components/Loading';
 import './CashierHome.css';
 
 const TZ = 'Africa/Dar_es_Salaam';
@@ -143,7 +144,7 @@ export function CashierHome() {
           </p>
         </div>
         <button className="cashier-home-refresh" onClick={load} disabled={loading}>
-          {loading ? '↻ Loading…' : '↻ Refresh'}
+          {loading ? <Busy label="Refreshing…" /> : '↻ Refresh'}
         </button>
       </header>
 
@@ -249,7 +250,7 @@ export function CashierHome() {
           </Link>
         </div>
 
-        {!orders && !error && <p className="muted">Loading…</p>}
+        {!orders && !error && <Loading label="Loading open bills…" variant="rows" rows={4} />}
         {orders && recentOpen.length === 0 && (
           <p className="muted">No open bills right now.</p>
         )}

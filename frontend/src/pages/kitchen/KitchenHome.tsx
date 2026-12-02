@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { listKitchenOrders } from '../../lib/kitchen.api';
 import type { KitchenOrder } from '../../lib/kitchen.api';
+import { Loading } from '../../components/Loading';
 import './KitchenHome.css';
 
 const POLL_INTERVAL_MS = 10_000;
@@ -85,7 +86,7 @@ export function KitchenHome() {
 
       {error && <div className="kitchen-error">{error}</div>}
 
-      {!orders && !error && <p className="muted">Loading…</p>}
+      {!orders && !error && <Loading label="Loading kitchen tickets…" />}
       {orders && orders.length === 0 && (
         <p className="muted">No pending orders.</p>
       )}

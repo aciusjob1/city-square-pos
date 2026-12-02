@@ -10,6 +10,7 @@ import {
   cancelOrder,
 } from '../../lib/waiter.api';
 import type { FullOrder, BillGroupDetail, OrderListRow } from '../../lib/waiter.api';
+import { Loading } from '../../components/Loading';
 import './OrdersPage.css';
 
 type OrderRow = OrderListRow & {
@@ -377,7 +378,7 @@ export function OrdersPage() {
       )}
 
       {error && <div className="error">{error}</div>}
-      {!orders && !error && <p className="muted" style={{ marginTop: 24 }}>Loading…</p>}
+      {!orders && !error && <Loading label="Loading orders…" variant="rows" rows={4} />}
       {orders && visibleRows.length === 0 && (
         <p className="muted" style={{ marginTop: 24 }}>No orders in this view.</p>
       )}
@@ -429,7 +430,7 @@ export function OrdersPage() {
                           Cancelled: {o.cancellationReason}
                         </p>
                       )}
-                      {isLoading && <p className="muted">Loading details…</p>}
+                      {isLoading && <Loading label="Loading details…" variant="inline" />}
                       {detail && (
                         <>
                           <div className="detail-row"><span>Table</span><span>{detail.table?.name ?? 'Takeaway'}</span></div>

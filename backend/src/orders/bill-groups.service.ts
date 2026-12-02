@@ -9,6 +9,7 @@ import { loadRestaurantName } from '../common/branding';
 import { PrintTicketType } from '../printers/station.enum';
 import { PrinterDispatchService } from '../printers/printer-dispatch.service';
 import { StockService } from '../stock/stock.service';
+import { AuditService } from '../audit/audit.service';
 import { AuthUser } from './orders.service';
 
 @Injectable()
@@ -19,6 +20,7 @@ export class BillGroupsService {
     private readonly db: DatabaseService,
     private readonly dispatch: PrinterDispatchService,
     private readonly stock: StockService,
+    private readonly audit: AuditService,
   ) {}
 
   // ---------- MERGE ----------
@@ -111,6 +113,13 @@ export class BillGroupsService {
     this.logger.log(
       `Merged ${orderIds.length} orders into bill group ${billGroupId} by ${authUser.username}`,
     );
+    await this.audit.record({
+      actorUserId: authUser.userId,
+      action: 'bill_group.merge',
+      entityType: 'bill_group',
+      entityId: billGroupId,
+      after: { orderIds },
+    });
 
     return {
       billGroupId,
@@ -148,6 +157,13 @@ export class BillGroupsService {
     );
 
     this.logger.log(`Unmerged bill group ${billGroupId} by ${authUser.username}`);
+    await this.audit.record({
+      actorUserId: authUser.userId,
+      action: 'bill_group.unmerge',
+      entityType: 'bill_group',
+      entityId: billGroupId,
+      before: { orderIds: orders.rows.map((o) => o.id) },
+    });
 
     return { billGroupId, orderIds: orders.rows.map((o) => o.id), orderCount: orders.rows.length };
   }

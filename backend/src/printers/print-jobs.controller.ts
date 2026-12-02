@@ -35,6 +35,7 @@ export class PrintJobsController {
              u.full_name AS waiter_full_name,
              t.name AS table_name,
              pr.name AS printer_name,
+             pr.paper_width AS printer_paper_width,
              COALESCE((
                SELECT array_agg(ps.station::text ORDER BY ps.station)
                  FROM printer_stations ps

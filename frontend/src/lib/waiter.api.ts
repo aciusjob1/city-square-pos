@@ -79,6 +79,7 @@ export interface PrintJobFull {
   waiter_full_name: string;
   table_name: string | null;
   printer_name: string | null;
+  printer_paper_width: number | null;
   printer_stations: string[];
 }
 

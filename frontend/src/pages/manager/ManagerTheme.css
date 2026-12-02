@@ -1,0 +1,637 @@
+/* ============================================================================
+   Liquid glass theme (manager workspace)
+   Scoped to .manager-shell so waiter/cashier terminals keep their plain,
+   high-contrast look. Glass surfaces are layered translucent whites over an
+   animated aurora so every panel reads as frosted glass, not a flat card.
+   ============================================================================ */
+
+.manager-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.manager-aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(165deg, #eef4ff 0%, #f7f8fc 42%, #eefaf5 100%);
+}
+
+.manager-blob {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(64px);
+  opacity: 0.7;
+  will-change: transform;
+  animation: manager-drift 26s ease-in-out infinite alternate;
+}
+
+.manager-blob-a {
+  width: 46vw;
+  height: 46vw;
+  top: -12vw;
+  left: -8vw;
+  background: radial-gradient(circle at 35% 35%, rgba(59, 130, 246, 0.55), rgba(59, 130, 246, 0) 68%);
+}
+
+.manager-blob-b {
+  width: 40vw;
+  height: 40vw;
+  top: 4vh;
+  right: -10vw;
+  background: radial-gradient(circle at 60% 40%, rgba(168, 85, 247, 0.45), rgba(168, 85, 247, 0) 70%);
+  animation-duration: 32s;
+  animation-delay: -6s;
+}
+
+.manager-blob-c {
+  width: 52vw;
+  height: 52vw;
+  bottom: -22vw;
+  left: 28vw;
+  background: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.38), rgba(16, 185, 129, 0) 65%);
+  animation-duration: 38s;
+  animation-delay: -14s;
+}
+
+@keyframes manager-drift {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(4vw, 3vh, 0) scale(1.08); }
+  100% { transform: translate3d(-3vw, -2vh, 0) scale(0.96); }
+}
+
+@keyframes manager-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes manager-sheen {
+  from { transform: translateX(-120%) skewX(-18deg); }
+  to   { transform: translateX(240%) skewX(-18deg); }
+}
+
+/* ---------- Frosted navigation rail ---------- */
+
+.manager-tabs {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 24px 50px -32px rgba(15, 23, 42, 0.45),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  padding: 10px;
+}
+
+.manager-tab {
+  position: relative;
+  overflow: hidden;
+  border-color: transparent;
+  background: transparent;
+  color: #475569;
+  transition: background 0.22s ease, color 0.22s ease, box-shadow 0.22s ease,
+              transform 0.22s ease;
+}
+
+.manager-tab::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-120%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.manager-tab:hover {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(255, 255, 255, 0.9);
+  color: #0f172a;
+  transform: translateY(-1px);
+}
+
+.manager-tab:hover::after {
+  animation: manager-sheen 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.manager-tab-active,
+.manager-tab-active:hover {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 48%, #4f46e5 100%);
+  border-color: rgba(37, 99, 235, 0.9);
+  color: #fff;
+  box-shadow: 0 10px 24px -10px rgba(37, 99, 235, 0.75),
+              inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transform: translateY(0);
+}
+
+.manager-sidebar-toggle {
+  background: rgba(255, 255, 255, 0.6);
+  border-color: rgba(255, 255, 255, 0.85);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* ---------- Page composition ---------- */
+
+.manager-shell .manager-page {
+  animation: manager-fade-up 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.manager-shell .manager-page-header h1,
+.manager-shell .manager-page-header h2 {
+  letter-spacing: -0.6px;
+  background: linear-gradient(120deg, #0f172a 20%, #1e40af 70%, #0f766e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.manager-shell .subtitle {
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Glass surfaces ---------- */
+
+.manager-shell .manager-table {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 16px;
+  box-shadow: 0 24px 48px -34px rgba(15, 23, 42, 0.45),
+              inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+}
+
+.manager-shell .manager-table th {
+  background: rgba(241, 245, 249, 0.72);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+  letter-spacing: 0.5px;
+}
+
+.manager-shell .manager-table td {
+  border-bottom: 1px solid rgba(226, 232, 240, 0.55);
+}
+
+.manager-shell .manager-table tbody tr {
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.manager-shell .manager-table tbody tr:hover {
+  background: rgba(219, 234, 254, 0.45);
+}
+
+.manager-shell .manager-cat-form,
+.manager-shell .manager-prod-form,
+.manager-shell .manager-user-form,
+.manager-shell .manager-stock-addform,
+.manager-shell .manager-settings-form {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 16px;
+  box-shadow: 0 18px 40px -32px rgba(15, 23, 42, 0.4),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+}
+
+.manager-shell .manager-cat-form input,
+.manager-shell .manager-cat-form select,
+.manager-shell .manager-prod-form input,
+.manager-shell .manager-prod-form select,
+.manager-shell .manager-user-form input,
+.manager-shell .manager-user-form select,
+.manager-shell .manager-stock-addform input,
+.manager-shell .manager-stock-addform select,
+.manager-shell .manager-settings-form input,
+.manager-shell .manager-settings-form select,
+.manager-shell .manager-date-picker input,
+.manager-shell .manager-table select {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  border-radius: 10px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.manager-shell .manager-cat-form input:focus,
+.manager-shell .manager-cat-form select:focus,
+.manager-shell .manager-prod-form input:focus,
+.manager-shell .manager-prod-form select:focus,
+.manager-shell .manager-user-form input:focus,
+.manager-shell .manager-user-form select:focus,
+.manager-shell .manager-stock-addform input:focus,
+.manager-shell .manager-stock-addform select:focus,
+.manager-shell .manager-settings-form input:focus,
+.manager-shell .manager-settings-form select:focus,
+.manager-shell .manager-date-picker input:focus,
+.manager-shell .manager-table select:focus {
+  outline: none;
+  border-color: rgba(37, 99, 235, 0.65);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.16);
+}
+
+/* ---------- Buttons ---------- */
+
+.manager-shell .manager-cat-form button,
+.manager-shell .manager-prod-form button,
+.manager-shell .manager-user-form button,
+.manager-shell .manager-stock-addform button,
+.manager-shell .manager-settings-form button,
+.manager-shell .manager-row-actions button,
+.manager-shell .manager-day-actions button,
+.manager-shell .manager-refresh,
+.manager-shell .manager-page-header .primary {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  background: rgba(255, 255, 255, 0.75);
+  color: #1e293b;
+  box-shadow: 0 6px 16px -12px rgba(15, 23, 42, 0.5),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 0.16s ease, box-shadow 0.16s ease,
+              border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.manager-shell .manager-cat-form button:hover:not(:disabled),
+.manager-shell .manager-prod-form button:hover:not(:disabled),
+.manager-shell .manager-user-form button:hover:not(:disabled),
+.manager-shell .manager-stock-addform button:hover:not(:disabled),
+.manager-shell .manager-settings-form button:hover:not(:disabled),
+.manager-shell .manager-row-actions button:hover:not(:disabled),
+.manager-shell .manager-day-actions button:hover:not(:disabled),
+.manager-shell .manager-refresh:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(37, 99, 235, 0.55);
+  color: #1d4ed8;
+  box-shadow: 0 12px 24px -14px rgba(37, 99, 235, 0.55);
+}
+
+.manager-shell .manager-cat-form button.primary,
+.manager-shell .manager-prod-form button.primary,
+.manager-shell .manager-user-form button.primary,
+.manager-shell .manager-stock-addform button.primary,
+.manager-shell .manager-settings-form button.primary,
+.manager-shell .manager-day-actions button.primary,
+.manager-shell .manager-page-header .primary {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #4f46e5 100%);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 12px 26px -12px rgba(37, 99, 235, 0.8),
+              inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.manager-shell .manager-cat-form button.primary:hover:not(:disabled),
+.manager-shell .manager-prod-form button.primary:hover:not(:disabled),
+.manager-shell .manager-user-form button.primary:hover:not(:disabled),
+.manager-shell .manager-stock-addform button.primary:hover:not(:disabled),
+.manager-shell .manager-settings-form button.primary:hover:not(:disabled),
+.manager-shell .manager-day-actions button.primary:hover:not(:disabled),
+.manager-shell .manager-page-header .primary:hover:not(:disabled) {
+  color: #fff;
+  box-shadow: 0 16px 32px -12px rgba(37, 99, 235, 0.9),
+              inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.manager-shell .manager-row-actions button.danger {
+  color: #b91c1c;
+  border-color: rgba(252, 165, 165, 0.9);
+  background: rgba(254, 242, 242, 0.75);
+}
+
+.manager-shell .manager-row-actions button.danger:hover:not(:disabled) {
+  border-color: #f87171;
+  color: #991b1b;
+  box-shadow: 0 12px 24px -14px rgba(220, 38, 38, 0.5);
+}
+
+/* ---------- Dashboard cards ---------- */
+
+.manager-shell .kpi-card,
+.manager-shell .manager-quick-card,
+.manager-shell .manager-day-kpi,
+.manager-shell .manager-hourly,
+.manager-shell .manager-date-picker,
+.manager-shell .manager-security-card,
+.manager-shell .manager-account-row,
+.manager-shell .backup-summary,
+.manager-shell .backup-folders {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.5) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: 18px;
+  box-shadow: 0 26px 50px -38px rgba(15, 23, 42, 0.55),
+              inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  -webkit-backdrop-filter: blur(18px) saturate(1.55);
+  backdrop-filter: blur(18px) saturate(1.55);
+}
+
+.manager-shell .kpi-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px 12px 20px 12px;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              border-radius 0.4s ease, box-shadow 0.24s ease;
+}
+
+.manager-shell .kpi-card::after {
+  content: '';
+  position: absolute;
+  inset: -40% 55% 45% -30%;
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.22), transparent 70%);
+  pointer-events: none;
+}
+
+.manager-shell .kpi-card:hover {
+  transform: translateY(-3px);
+  border-radius: 12px 20px 12px 20px;
+  box-shadow: 0 32px 60px -32px rgba(37, 99, 235, 0.5);
+}
+
+.manager-shell .kpi-warn {
+  border-color: rgba(252, 165, 165, 0.7);
+  background: linear-gradient(150deg, rgba(255, 241, 242, 0.9), rgba(255, 255, 255, 0.55));
+}
+
+.manager-shell .manager-quick-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.manager-shell a.manager-quick-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(37, 99, 235, 0.45);
+  box-shadow: 0 30px 55px -32px rgba(37, 99, 235, 0.6);
+  text-decoration: none;
+}
+
+.manager-shell .manager-day-kpi {
+  border-radius: 14px;
+}
+
+.manager-shell .manager-hourly-row {
+  animation: manager-fade-up 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.manager-shell .manager-hourly-row:nth-child(2n) { animation-delay: 0.04s; }
+.manager-shell .manager-hourly-row:nth-child(3n) { animation-delay: 0.08s; }
+
+.manager-shell .hour-bar {
+  background: linear-gradient(90deg, #3b82f6 0%, #6366f1 55%, #14b8a6 100%);
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.45);
+}
+
+/* ---------- Pills & status ---------- */
+
+.manager-shell .manager-user-pill,
+.manager-shell .station-pill,
+.manager-shell .manager-day-mode,
+.manager-shell .network-kind,
+.manager-shell .backup-pill {
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* ---------- Search fields ---------- */
+
+.manager-shell .page-search input {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(203, 213, 225, 0.85);
+  border-radius: 12px;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.manager-shell .page-search input:focus {
+  outline: none;
+  border-color: rgba(37, 99, 235, 0.65);
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.16);
+}
+
+/* ---------- Section headings ---------- */
+
+.manager-shell .manager-section h2 {
+  letter-spacing: -0.2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.manager-shell .manager-section h2::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b82f6, #14b8a6);
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.14);
+}
+
+/* ---------- Rail specifics on desktop ---------- */
+
+@media (min-width: 1024px), (hover: hover) and (pointer: fine) {
+  .manager-tabs {
+    padding: 12px 10px;
+    border-radius: 24px;
+    gap: 4px;
+  }
+
+  .manager-tab {
+    border-radius: 12px;
+  }
+}
+
+@media (max-width: 639px) {
+  .manager-tabs {
+    margin-top: 10px;
+    border-radius: 16px;
+  }
+}
+
+/* ---------- Motion preference ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .manager-blob,
+  .manager-shell .manager-page,
+  .manager-shell .manager-page > *,
+  .manager-shell .manager-hourly-row {
+    animation: none !important;
+  }
+
+  .manager-shell .kpi-card,
+  .manager-shell .manager-quick-card,
+  .manager-tab {
+    transition: none !important;
+  }
+}
+
+/* ---------- Reports, orders and print-job surfaces inside the shell ---------- */
+
+.manager-shell .reports-kpi,
+.manager-shell .reports-trend,
+.manager-shell .reports-table-wrap,
+.manager-shell .reports-controls,
+.manager-shell .cashier-row,
+.manager-shell .category-tabs,
+.manager-shell .date-range-bar {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: 16px;
+  box-shadow: 0 22px 46px -36px rgba(15, 23, 42, 0.5),
+              inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  -webkit-backdrop-filter: blur(16px) saturate(1.55);
+  backdrop-filter: blur(16px) saturate(1.55);
+}
+
+.manager-shell .reports-kpi {
+  border-radius: 18px 12px 18px 12px;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              border-radius 0.4s ease, box-shadow 0.24s ease;
+}
+
+.manager-shell .reports-kpi:hover {
+  transform: translateY(-3px);
+  border-radius: 12px 18px 12px 18px;
+  box-shadow: 0 30px 56px -30px rgba(37, 99, 235, 0.5);
+}
+
+.manager-shell .reports-table-wrap {
+  border-radius: 16px;
+}
+
+.manager-shell .reports-table th {
+  background: rgba(241, 245, 249, 0.72);
+}
+
+.manager-shell .reports-table td {
+  border-bottom: 1px solid rgba(226, 232, 240, 0.55);
+}
+
+.manager-shell .reports-table tbody tr {
+  transition: background 0.18s ease;
+}
+
+.manager-shell .reports-table tbody tr:hover {
+  background: rgba(219, 234, 254, 0.45);
+}
+
+.manager-shell .reports-trend-track {
+  background: rgba(226, 232, 240, 0.65);
+}
+
+.manager-shell .reports-trend-bar {
+  background: linear-gradient(90deg, #3b82f6 0%, #6366f1 55%, #14b8a6 100%);
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.4);
+}
+
+.manager-shell .cashier-row {
+  border-radius: 14px;
+}
+
+.manager-shell .cashier-row:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 18px 36px -28px rgba(37, 99, 235, 0.55);
+}
+
+.manager-shell .cashier-row.expanded {
+  border-color: rgba(37, 99, 235, 0.55);
+  box-shadow: 0 22px 44px -26px rgba(37, 99, 235, 0.6);
+}
+
+.manager-shell .cashier-tabs,
+.manager-shell .category-tabs {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 0;
+}
+
+.manager-shell .cashier-tabs button,
+.manager-shell .category-tab,
+.manager-shell .reports-periods button,
+.manager-shell .date-range-bar button {
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 18px -14px rgba(15, 23, 42, 0.5),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: transform 0.18s ease, box-shadow 0.18s ease,
+              background 0.18s ease, color 0.18s ease;
+}
+
+.manager-shell .cashier-tabs button:hover,
+.manager-shell .category-tab:hover,
+.manager-shell .reports-periods button:hover,
+.manager-shell .date-range-bar button:hover {
+  transform: translateY(-1px);
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.5);
+}
+
+.manager-shell .cashier-tabs button.active,
+.manager-shell .category-tab.active,
+.manager-shell .reports-periods button.active,
+.manager-shell .date-range-bar button.active {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #4f46e5 100%);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 12px 24px -12px rgba(37, 99, 235, 0.8);
+}
+
+.manager-shell .reports-controls {
+  border-radius: 18px;
+}
+
+.manager-shell .reports-controls input,
+.manager-shell .reports-controls select,
+.manager-shell .reports-search input,
+.manager-shell .date-range-bar input {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  border-radius: 10px;
+}
+
+.manager-shell .reports-controls input:focus,
+.manager-shell .reports-controls select:focus,
+.manager-shell .reports-search input:focus {
+  outline: none;
+  border-color: rgba(37, 99, 235, 0.65);
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.16);
+}
+
+.manager-shell .reports-header h1,
+.manager-shell .cashier-header h1 {
+  letter-spacing: -0.6px;
+  background: linear-gradient(120deg, #0f172a 20%, #1e40af 70%, #0f766e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.manager-shell .reports-header {
+  align-items: flex-start;
+}
+
+/* ---------- Wider page motion coverage ---------- */
+
+.manager-shell .page {
+  animation: manager-fade-up 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manager-shell .page,
+  .manager-shell .manager-page,
+  .manager-shell .manager-hourly-row {
+    animation: none !important;
+  }
+}

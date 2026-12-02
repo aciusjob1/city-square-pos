@@ -73,7 +73,7 @@
     gap: 28px;
     padding: 0 28px;
     align-items: start;
-    transition: grid-template-columns 0.18s ease;
+    transition: grid-template-columns 200ms ease;
   }
 
   .manager-shell-collapsed {
@@ -119,34 +119,50 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 36px;
-    margin-bottom: 8px;
-    padding: 4px 10px;
+    width: 30px;
+    height: 30px;
+    margin: 0 2px 10px auto;
+    padding: 0;
     align-self: flex-end;
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    background: #fff;
-    color: #6b7280;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: #94a3b8;
     cursor: pointer;
+    transition:
+      background var(--dur-base) var(--ease),
+      color var(--dur-base) var(--ease),
+      border-color var(--dur-base) var(--ease),
+      box-shadow var(--dur-base) var(--ease),
+      transform var(--dur-fast) var(--ease);
   }
 
   .manager-sidebar-toggle:hover {
+    background: #fff;
+    border-color: #dbe3ee;
+    color: #1d4ed8;
+    box-shadow: 0 8px 18px -16px rgba(15, 23, 42, 0.5);
+  }
+
+  .manager-sidebar-toggle:active {
+    transform: scale(0.96);
+  }
+
+  .manager-sidebar-toggle:focus-visible {
+    outline: none;
     border-color: #2563eb;
-    color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
   }
 
   .manager-sidebar-toggle svg {
-    width: 16px;
-    height: 16px;
-    transition: transform 0.18s ease;
+    width: 15px;
+    height: 15px;
+    transition: transform 200ms var(--ease-out);
   }
 
   .manager-shell-collapsed .manager-sidebar-toggle {
+    margin: 0 auto 10px;
     align-self: center;
-    padding: 4px;
-    border-color: transparent;
-    background: transparent;
   }
 
   .manager-shell-collapsed .manager-sidebar-toggle svg {

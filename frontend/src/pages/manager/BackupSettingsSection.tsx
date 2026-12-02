@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../../auth/AuthContext';
 import { PageSearch } from '../../components/PageSearch';
 import {
   createBackup,
@@ -6,8 +7,10 @@ import {
   discoverBackupFolders,
   getBackups,
   patchBackupSettings,
+  restoreBackup,
   searchBackups,
   testBackupFolder,
+  uploadBackup,
 } from '../../lib/manager.api';
 import type {
   BackupItemRow,
@@ -40,6 +43,8 @@ function runStatus(run: BackupRunInfo | null): string {
 }
 
 export function BackupSettingsSection() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const [overview, setOverview] = useState<BackupsOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -231,6 +236,45 @@ export function BackupSettingsSection() {
     await load();
   }
 
+  async function restore(item: BackupItemRow) {
+    if (item.location === 'found') return;
+    if (!confirm(
+      `Restore "${item.name}"?\n\nThis replaces ALL current data (orders, stock, users) ` +
+      'with the contents of this backup. A safety backup of the current data is taken first.',
+    )) return;
+    setBusy('restore');
+    setError(null);
+    setNotice(null);
+    const res = await restoreBackup(item.location, item.name);
+    setBusy(null);
+    if (!res.ok || !res.data) {
+      setError(res.errorMessage ?? 'Could not restore the backup');
+      return;
+    }
+    flash(
+      `Backup restored: ${res.data.restored}` +
+      (res.data.safetyBackup ? ` (previous data saved as ${res.data.safetyBackup})` : ''),
+    );
+    await load();
+  }
+
+  async function importFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy('upload');
+    setError(null);
+    setNotice(null);
+    const res = await uploadBackup(file);
+    setBusy(null);
+    if (!res.ok || !res.data) {
+      setError(res.errorMessage ?? 'Could not import the backup file');
+      return;
+    }
+    flash(`Backup imported: ${res.data.backup.name}. Use Restore to load it.`);
+    await load();
+  }
+
   const rows = searchResults ?? filteredBackups;
 
   return (
@@ -247,6 +291,11 @@ export function BackupSettingsSection() {
       {overview && !overview.pgDumpAvailable && (
         <div className="error">
           pg_dump was not found. Reinstall City Square POS to restore the backup tool.
+        </div>
+      )}
+      {overview && !overview.pgRestoreAvailable && (
+        <div className="error">
+          pg_restore was not found. Reinstall City Square POS to restore backups.
         </div>
       )}
 
@@ -294,6 +343,8 @@ export function BackupSettingsSection() {
         </div>
       </div>
 
+      {isAdmin && (
+        <>
       <h3 className="backup-subhead">Automatic backups</h3>
       <div className="manager-settings-form">
         <label className="manager-radio">
@@ -405,6 +456,15 @@ export function BackupSettingsSection() {
         <button onClick={() => { setQuery(''); setSearchResults(null); void load(); }} disabled={busy !== null}>
           Refresh
         </button>
+        <label className="manager-radio backup-import">
+          <input
+            type="file"
+            accept=".dump"
+            disabled={busy !== null}
+            onChange={importFile}
+          />
+          {busy === 'upload' ? 'Importing…' : 'Import .dump file'}
+        </label>
       </div>
       {searchResults !== null && (
         <p className="backup-hint">
@@ -453,6 +513,12 @@ export function BackupSettingsSection() {
                   ) : (
                     <div className="manager-row-actions">
                       <button
+                        onClick={() => restore(item)}
+                        disabled={busy !== null || !overview?.pgRestoreAvailable}
+                      >
+                        {busy === 'restore' ? 'Restoring…' : 'Restore'}
+                      </button>
+                      <button
                         className="danger"
                         onClick={() => remove(item)}
                         disabled={busy !== null}
@@ -467,6 +533,13 @@ export function BackupSettingsSection() {
           </tbody>
         </table>
       </div>
+        </>
+      )}
+      {!isAdmin && (
+        <p className="muted" style={{ marginTop: 10 }}>
+          Only administrators can change backup settings, import, restore or delete backups.
+        </p>
+      )}
     </section>
   );
 }

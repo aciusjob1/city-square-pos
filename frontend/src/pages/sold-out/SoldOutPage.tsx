@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageSearch } from '../../components/PageSearch';
+import { Loading } from '../../components/Loading';
 import {
   listProductsFull,
   listCategoriesFull,
@@ -158,7 +159,7 @@ export function SoldOutPage() {
       {error && <div className="error">{error}</div>}
       {toast && <div className="toast">{toast}</div>}
 
-      {!products && !error && <p className="muted">Loading…</p>}
+      {!products && !error && <Loading label="Loading availability…" />}
 
       {products && (
         <div className="manager-table-scroll">

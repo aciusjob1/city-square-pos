@@ -19,6 +19,27 @@ const DEFAULT_TIMEOUT_MS = 20_000;
 // Endpoints where a 401 means "wrong credentials", not "session expired"
 const LOGIN_ENDPOINTS = ['/auth/login', '/auth/login-pin'];
 
+// Network reachability signals for the connectivity monitor. A failed fetch
+// (status 0) is the fastest possible "server is gone" hint; a completed
+// response — even a 4xx — proves the server is reachable again.
+type NetworkListener = (reachable: boolean) => void;
+const networkListeners = new Set<NetworkListener>();
+
+export function subscribeNetwork(fn: NetworkListener): () => void {
+  networkListeners.add(fn);
+  return () => networkListeners.delete(fn);
+}
+
+function emitNetwork(reachable: boolean): void {
+  networkListeners.forEach((fn) => {
+    try {
+      fn(reachable);
+    } catch {
+      /* listener errors must not break requests */
+    }
+  });
+}
+
 export interface ApiResult<T> {
   ok: boolean;
   status: number;
@@ -37,7 +58,7 @@ export async function apiFetch<T>(
 ): Promise<ApiResult<T>> {
   const { timeoutMs = DEFAULT_TIMEOUT_MS, signal: externalSignal, ...init } = options;
   const headers = new Headers(init.headers ?? {});
-  if (!headers.has('Content-Type') && init.body) {
+  if (!headers.has('Content-Type') && typeof init.body === 'string') {
     headers.set('Content-Type', 'application/json');
   }
   const token = localStorage.getItem(TOKEN_KEY);
@@ -59,6 +80,7 @@ export async function apiFetch<T>(
     });
   } catch {
     const timedOut = controller.signal.aborted && !externalSignal?.aborted;
+    emitNetwork(false);
     return {
       ok: false,
       status: 0,
@@ -71,6 +93,8 @@ export async function apiFetch<T>(
     window.clearTimeout(timer);
     externalSignal?.removeEventListener('abort', onExternalAbort);
   }
+
+  emitNetwork(true);
 
   let body: unknown = null;
   const text = await response.text();

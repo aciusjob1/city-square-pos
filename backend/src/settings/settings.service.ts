@@ -12,9 +12,45 @@ const EDITABLE_KEYS = new Set([
   'printer.default.receipt',
   'day.rollover_mode',
   'network_access',
+  'receipt_density',
+  'idle_timeouts',
 ]);
 
 const READABLE_KEYS = new Set([...EDITABLE_KEYS, 'timezone']);
+
+export type IdleRole = 'WAITER' | 'MANAGER' | 'ADMIN' | 'CASHIER' | 'KITCHEN';
+
+// Minutes of inactivity before a signed-in terminal is locked out. The
+// defaults match the built-in behaviour; managers can change them in Settings.
+export const IDLE_TIMEOUT_MINUTES: Record<IdleRole, number> = {
+  WAITER: 4,
+  MANAGER: 10,
+  ADMIN: 10,
+  CASHIER: 15,
+  KITCHEN: 15,
+};
+
+const IDLE_MIN_MINUTES = 1;
+const IDLE_MAX_MINUTES = 240;
+
+function normalizeIdleTimeouts(value: unknown): Record<IdleRole, number> {
+  const source =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const result = { ...IDLE_TIMEOUT_MINUTES };
+  for (const role of Object.keys(result) as IdleRole[]) {
+    const minutes = Number(source[role]);
+    if (
+      Number.isInteger(minutes) &&
+      minutes >= IDLE_MIN_MINUTES &&
+      minutes <= IDLE_MAX_MINUTES
+    ) {
+      result[role] = minutes;
+    }
+  }
+  return result;
+}
 
 const STATION_FOR_KEY: Record<string, string> = {
   'printer.default.kitchen': 'KITCHEN',
@@ -49,9 +85,19 @@ export class SettingsService {
         },
         dayRolloverMode: map['day.rollover_mode'] === 'AUTO' ? 'AUTO' : 'MANUAL',
         networkAccess: map['network_access'] === 'WIRED' ? 'WIRED' : 'ALL',
+        receiptDensity: map['receipt_density'] === 'STANDARD' ? 'STANDARD' : 'COMPACT',
+        idleTimeouts: normalizeIdleTimeouts(map['idle_timeouts']),
       },
       network: this.network.status(),
     };
+  }
+
+  /** Idle sign-out policy, readable without a token so every terminal obeys it. */
+  async idlePolicy() {
+    const r = await this.db.query(
+      `SELECT value FROM settings WHERE key = 'idle_timeouts'`,
+    );
+    return { idleTimeouts: normalizeIdleTimeouts(r.rows[0]?.value) };
   }
 
   async branding() {
@@ -92,14 +138,37 @@ export class SettingsService {
       }
     }
 
-    // 3. Filter out undefined values (fields not sent by client).
+    // 3. Validate the idle-timeout map: known roles, whole minutes in range.
+    const idle = (dto as any).idle_timeouts;
+    if (idle !== undefined) {
+      if (!idle || typeof idle !== 'object' || Array.isArray(idle)) {
+        throw new BadRequestException('idle_timeouts must be an object of minutes');
+      }
+      for (const [role, minutes] of Object.entries(idle)) {
+        if (!(role in IDLE_TIMEOUT_MINUTES)) {
+          throw new BadRequestException(`Unknown idle timeout role '${role}'`);
+        }
+        if (
+          !Number.isInteger(minutes) ||
+          (minutes as number) < IDLE_MIN_MINUTES ||
+          (minutes as number) > IDLE_MAX_MINUTES
+        ) {
+          throw new BadRequestException(
+            `Idle timeout for ${role} must be a whole number of minutes between ` +
+              `${IDLE_MIN_MINUTES} and ${IDLE_MAX_MINUTES}`,
+          );
+        }
+      }
+    }
+
+    // 4. Filter out undefined values (fields not sent by client).
     //    Keep explicit null — that's how you clear a printer default.
     const entries = Object.entries(dto).filter(([_, val]) => val !== undefined);
     if (entries.length === 0) {
       throw new BadRequestException('No fields to update');
     }
 
-    // 4. Validate printer defaults before opening the transaction
+    // 5. Validate printer defaults before opening the transaction
     for (const [key, val] of entries) {
       if (key.startsWith('printer.default.') && val !== null) {
         const expectedStation = STATION_FOR_KEY[key];
@@ -125,7 +194,7 @@ export class SettingsService {
       }
     }
 
-    // 5. Write all keys atomically
+    // 6. Write all keys atomically
     await this.db.transaction(async (client) => {
       for (const [key, val] of entries) {
         await client.query(

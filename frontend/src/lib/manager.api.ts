@@ -188,6 +188,48 @@ export async function activateUser(id: string) {
   });
 }
 
+export async function revokeUserSessions(id: string) {
+  return apiFetch<{ id: string; ok: true }>(`/users/${id}/sessions/revoke`, {
+    method: 'POST',
+  });
+}
+
+export interface AuditLogRow {
+  id: string;
+  actorUserId: string | null;
+  actorUsername: string | null;
+  actorFullName: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
+export async function listAuditLogs(params?: {
+  action?: string;
+  actorUserId?: string;
+  since?: string;
+  until?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.action) qs.set('action', params.action);
+  if (params?.actorUserId) qs.set('actorUserId', params.actorUserId);
+  if (params?.since) qs.set('since', params.since);
+  if (params?.until) qs.set('until', params.until);
+  if (params?.limit) qs.set('limit', String(params.limit));
+  if (params?.offset) qs.set('offset', String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return apiFetch<{ logs: AuditLogRow[] }>(`/audit-logs${suffix}`);
+}
+
+export type IdleRole = 'WAITER' | 'MANAGER' | 'ADMIN' | 'CASHIER' | 'KITCHEN';
+export type IdleTimeouts = Record<IdleRole, number>;
+
 export interface SettingsShape {
   restaurantName: string;
   restaurantLogo: string | null;
@@ -200,6 +242,8 @@ export interface SettingsShape {
   };
   dayRolloverMode: 'AUTO' | 'MANUAL';
   networkAccess: 'ALL' | 'WIRED';
+  receiptDensity: 'COMPACT' | 'STANDARD';
+  idleTimeouts: IdleTimeouts;
 }
 
 export interface NetworkAdapterInfo {
@@ -238,6 +282,8 @@ export async function getTlsInfo() {
 
 export type StationName = 'KITCHEN' | 'BAR' | 'NONE';
 
+export type PaperWidth = 58 | 80;
+
 export interface PrinterRow {
   id: string;
   name: string;
@@ -246,6 +292,7 @@ export interface PrinterRow {
   stations: StationName[];
   isActive: boolean;
   type: 'NETWORK' | 'OS';
+  paperWidth: PaperWidth;
 }
 
 export interface DiscoveredPrinter {
@@ -301,6 +348,7 @@ export async function createPrinter(input: {
   stations: StationName[];
   ipAddress?: string;
   port?: number;
+  paperWidth?: PaperWidth;
 }) {
   return apiFetch<PrinterRow>('/printers', {
     method: 'POST',
@@ -315,6 +363,7 @@ export async function updatePrinter(id: string, input: {
   port?: number;
   stations?: StationName[];
   isActive?: boolean;
+  paperWidth?: PaperWidth;
 }) {
   return apiFetch<PrinterRow>(`/printers/${id}`, {
     method: 'PATCH',
@@ -504,6 +553,7 @@ export interface BackupsOverview {
   lastRun: BackupRunInfo | null;
   lastAuto: BackupRunInfo | null;
   pgDumpAvailable: boolean;
+  pgRestoreAvailable: boolean;
 }
 
 export interface CloudFolderRow {
@@ -579,5 +629,22 @@ export async function deleteBackup(location: 'local' | 'cloud', name: string) {
     `/backups/${location}/${encodeURIComponent(name)}`,
     { method: 'DELETE' },
   );
+}
+
+export async function restoreBackup(location: 'local' | 'cloud', name: string) {
+  return apiFetch<{ ok: true; restored: string; safetyBackup: string | null }>(
+    `/backups/${location}/${encodeURIComponent(name)}/restore`,
+    { method: 'POST', timeoutMs: 600_000 },
+  );
+}
+
+export async function uploadBackup(file: File) {
+  const form = new FormData();
+  form.append('file', file);
+  return apiFetch<{ ok: true; backup: BackupItemRow }>('/backups/upload', {
+    method: 'POST',
+    body: form,
+    timeoutMs: 600_000,
+  });
 }
 

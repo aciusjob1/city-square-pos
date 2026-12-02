@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth, homePathForRole } from '../auth/AuthContext';
 import { DEFAULT_LOGO, useBranding } from '../branding/BrandingContext';
+import { Busy } from '../components/Loading';
 import './LoginPage.css';
 
 export function WaiterLoginPage() {
@@ -121,7 +122,7 @@ export function WaiterLoginPage() {
           disabled={pin.length !== 4 || busy}
           onClick={() => submitPin(pin)}
         >
-          {busy ? 'Signing in…' : 'Sign In'}
+          {busy ? <Busy label="Signing in…" /> : 'Sign In'}
         </button>
 
         <footer className="login-footer">

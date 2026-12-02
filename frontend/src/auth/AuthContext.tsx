@@ -12,15 +12,26 @@ interface AuthState {
   ready: boolean;
   login: (username: string, password: string) => Promise<{ ok: boolean; error: string | null }>;
   loginPin: (pin: string) => Promise<{ ok: boolean; error: string | null }>;
+  adoptToken: (accessToken: string) => boolean;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
-// Dormant sessions are signed out everywhere in the app. Any real interaction
+// Dormant sessions are signed out everywhere in the app. Waiters time out
+// fastest because their devices sit on counters unattended; back-office roles
+// get longer windows. Managers can override these minutes in Settings — the
+// server publishes the policy at /api/settings/policy. Any real interaction
 // (tap, key, scroll, pointer) resets the clock; a one-minute warning is shown
 // before the session is cleared.
-const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const DEFAULT_IDLE_MINUTES: Record<User['role'], number> = {
+  WAITER: 4,
+  MANAGER: 10,
+  ADMIN: 10,
+  CASHIER: 15,
+  KITCHEN: 15,
+};
+const FALLBACK_IDLE_MINUTES = 15;
 const IDLE_WARNING_MS = 60 * 1000;
 const IDLE_CHECK_MS = 5000;
 const ACTIVITY_EVENTS = [
@@ -62,8 +73,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [idleWarning, setIdleWarning] = useState(false);
+  const [idleMinutes, setIdleMinutes] =
+    useState<Record<string, number>>(DEFAULT_IDLE_MINUTES);
   const expiryTimer = useRef<number | null>(null);
   const lastActivityRef = useRef(Date.now());
+
+  // Load the manager-configured idle policy once; defaults cover an offline
+  // server or an older install that has no policy row yet.
+  useEffect(() => {
+    let alive = true;
+    apiFetch<{ idleTimeouts: Record<string, number> }>('/settings/policy').then((res) => {
+      if (alive && res.ok && res.data) {
+        setIdleMinutes({ ...DEFAULT_IDLE_MINUTES, ...res.data.idleTimeouts });
+      }
+    });
+    return () => { alive = false; };
+  }, []);
 
   const clearAuth = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -113,6 +138,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return true;
   }, [scheduleExpiry]);
 
+  // A password change revokes every other terminal's token and hands this one
+  // a replacement; the signed-in user stays put while other sessions drop.
+  const adoptToken = useCallback((accessToken: string) => {
+    const expiresAt = readJwtExpiry(accessToken);
+    if (!expiresAt) return false;
+    localStorage.setItem(TOKEN_STORAGE_KEY, accessToken);
+    localStorage.setItem(EXP_STORAGE_KEY, String(expiresAt));
+    setToken(accessToken);
+    scheduleExpiry(expiresAt);
+    return true;
+  }, [scheduleExpiry]);
+
   useEffect(() => {
     const stored = loadStoredAuth();
     if (stored) {
@@ -131,6 +168,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     lastActivityRef.current = Date.now();
     setIdleWarning(false);
+    const minutes = idleMinutes[user.role] ?? FALLBACK_IDLE_MINUTES;
+    const timeoutMs = minutes * 60 * 1000;
 
     const onActivity = () => {
       lastActivityRef.current = Date.now();
@@ -143,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const timer = window.setInterval(() => {
       const idleFor = Date.now() - lastActivityRef.current;
-      if (idleFor >= IDLE_TIMEOUT_MS) {
+      if (idleFor >= timeoutMs) {
         clearAuth();
         const loginPath = loginPathForTerminal();
         if (window.location.pathname !== loginPath) {
@@ -151,7 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      setIdleWarning(idleFor >= IDLE_TIMEOUT_MS - IDLE_WARNING_MS);
+      setIdleWarning(idleFor >= timeoutMs - IDLE_WARNING_MS);
     }, IDLE_CHECK_MS);
 
     return () => {
@@ -160,7 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.removeEventListener(event, onActivity, listenerOptions);
       }
     };
-  }, [user, clearAuth]);
+  }, [user, clearAuth, idleMinutes]);
 
   const login = useCallback(async (username: string, password: string) => {
     const res = await apiFetch<LoginResponse>('/auth/login', {
@@ -191,8 +230,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [persistAuth]);
 
   const value = useMemo<AuthState>(
-    () => ({ user, token, ready, login, loginPin, logout: clearAuth }),
-    [user, token, ready, login, loginPin, clearAuth],
+    () => ({ user, token, ready, login, loginPin, adoptToken, logout: clearAuth }),
+    [user, token, ready, login, loginPin, adoptToken, clearAuth],
   );
 
   return (

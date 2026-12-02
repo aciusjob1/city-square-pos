@@ -67,8 +67,24 @@ export class ReportsService {
         WHERE (o.created_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date = $1::date
           AND o.cancelled_at IS NULL
         GROUP BY p.id, p.name
-        ORDER BY revenue DESC
+        ORDER BY qty_sold DESC, revenue DESC
         LIMIT 10`,
+      [dateYYYYMMDD],
+    );
+
+    const byCategory = await this.db.query(
+      `SELECT c.id, c.name,
+              SUM(oi.quantity)     AS qty_sold,
+              SUM(oi.line_total)   AS revenue,
+              COUNT(DISTINCT o.id) AS order_count
+         FROM order_items oi
+         JOIN products   p ON p.id = oi.product_id
+         JOIN categories c ON c.id = p.category_id
+         JOIN orders     o ON o.id = oi.order_id
+        WHERE (o.created_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date = $1::date
+          AND o.cancelled_at IS NULL
+        GROUP BY c.id, c.name
+        ORDER BY revenue DESC`,
       [dateYYYYMMDD],
     );
 
@@ -93,6 +109,7 @@ export class ReportsService {
       byWaiter: byWaiter.rows,
       byHour: byHour.rows,
       topProducts: topProducts.rows,
+      byCategory: byCategory.rows,
     };
   }
 
@@ -110,6 +127,7 @@ export class ReportsService {
     waiterId?: string,
     productId?: string,
     trendGranularity?: TrendGranularity,
+    categoryId?: string,
   ) {
     const dateRe = /^\d{4}-\d{2}-\d{2}$/;
     if (!dateRe.test(from) || !dateRe.test(to)) {
@@ -124,6 +142,9 @@ export class ReportsService {
     }
     if (productId !== undefined && !uuidRe.test(productId)) {
       throw new Error('productId must be a valid identifier');
+    }
+    if (categoryId !== undefined && !uuidRe.test(categoryId)) {
+      throw new Error('categoryId must be a valid identifier');
     }
     const dayMs = 24 * 60 * 60 * 1000;
     const spanDays = Math.round(
@@ -142,6 +163,7 @@ export class ReportsService {
     // Resolve filter labels so the UI can echo exactly what is applied.
     let waiter: { id: string; username: string; full_name: string } | null = null;
     let product: { id: string; name: string; category: string | null } | null = null;
+    let category: { id: string; name: string } | null = null;
 
     if (waiterId !== undefined) {
       const r = await this.db.query(
@@ -162,17 +184,29 @@ export class ReportsService {
       if (!r.rows[0]) throw new Error('Selected product was not found');
       product = r.rows[0];
     }
+    if (categoryId !== undefined) {
+      const r = await this.db.query(
+        `SELECT id, name FROM categories WHERE id = $1::uuid`,
+        [categoryId],
+      );
+      if (!r.rows[0]) throw new Error('Selected category was not found');
+      category = r.rows[0];
+    }
 
-    // $3 = waiter filter, $4 = product filter. Reused across every query.
+    // $3 = waiter, $4 = product, $5 = category, $6 = search term.
     const inRange = `(o.created_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date BETWEEN $1::date AND $2::date`;
     const orderScope = `o.cancelled_at IS NULL
           AND ($3::uuid IS NULL OR o.waiter_id = $3)
           AND ($4::uuid IS NULL OR EXISTS (
                 SELECT 1 FROM order_items x
-                 WHERE x.order_id = o.id AND x.product_id = $4))`;
+                 WHERE x.order_id = o.id AND x.product_id = $4))
+          AND ($5::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM order_items cx
+                JOIN products cp ON cp.id = cx.product_id
+                 WHERE cx.order_id = o.id AND cp.category_id = $5))`;
 
-    // A product filter reports that product's revenue; a waiter-only
-    // filter reports the waiter's full order totals.
+    // A product filter reports that product's revenue, a category filter that
+    // category's revenue; a waiter-only filter reports full order totals.
     const totals = product
       ? await this.db.query(
           `SELECT COALESCE(SUM(oi.line_total), 0) AS total,
@@ -181,17 +215,32 @@ export class ReportsService {
              JOIN orders o ON o.id = oi.order_id
             WHERE ${inRange}
               AND ${orderScope}
-              AND oi.product_id = $4`,
-          [from, to, waiter?.id ?? null, product.id],
+              AND oi.product_id = $4
+              AND ($5::uuid IS NULL OR EXISTS (
+                    SELECT 1 FROM products pc
+                     WHERE pc.id = oi.product_id AND pc.category_id = $5))`,
+          [from, to, waiter?.id ?? null, product.id, category?.id ?? null],
         )
-      : await this.db.query(
-          `SELECT COALESCE(SUM(o.total_amount), 0) AS total,
-                  COUNT(*)                         AS order_count
-             FROM orders o
-            WHERE ${inRange}
-              AND ${orderScope}`,
-          [from, to, waiter?.id ?? null, null],
-        );
+      : category
+        ? await this.db.query(
+            `SELECT COALESCE(SUM(oi.line_total), 0) AS total,
+                    COUNT(DISTINCT o.id)             AS order_count
+               FROM order_items oi
+               JOIN products p ON p.id = oi.product_id
+               JOIN orders   o ON o.id = oi.order_id
+              WHERE ${inRange}
+                AND ${orderScope}
+                AND p.category_id = $5`,
+            [from, to, waiter?.id ?? null, null, category.id],
+          )
+        : await this.db.query(
+            `SELECT COALESCE(SUM(o.total_amount), 0) AS total,
+                    COUNT(*)                         AS order_count
+               FROM orders o
+              WHERE ${inRange}
+                AND ${orderScope}`,
+            [from, to, waiter?.id ?? null, null, null],
+          );
 
     const items = await this.db.query(
       `SELECT COALESCE(SUM(oi.quantity), 0) AS item_count
@@ -199,8 +248,11 @@ export class ReportsService {
          JOIN orders o ON o.id = oi.order_id
         WHERE ${inRange}
           AND ${orderScope}
-          AND ($4::uuid IS NULL OR oi.product_id = $4)`,
-      [from, to, waiter?.id ?? null, product?.id ?? null],
+          AND ($4::uuid IS NULL OR oi.product_id = $4)
+          AND ($5::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM products pc
+                 WHERE pc.id = oi.product_id AND pc.category_id = $5))`,
+      [from, to, waiter?.id ?? null, product?.id ?? null, category?.id ?? null],
     );
 
     const cancelled = await this.db.query(
@@ -208,8 +260,12 @@ export class ReportsService {
          FROM orders o
         WHERE ${inRange}
           AND o.cancelled_at IS NOT NULL
-          AND ($3::uuid IS NULL OR o.waiter_id = $3)`,
-      [from, to, waiter?.id ?? null],
+          AND ($3::uuid IS NULL OR o.waiter_id = $3)
+          AND ($4::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM order_items cx
+                JOIN products cp ON cp.id = cx.product_id
+                 WHERE cx.order_id = o.id AND cp.category_id = $4))`,
+      [from, to, waiter?.id ?? null, category?.id ?? null],
     );
 
     const byProduct = await this.db.query(
@@ -224,30 +280,51 @@ export class ReportsService {
         WHERE ${inRange}
           AND ${orderScope}
           AND ($4::uuid IS NULL OR oi.product_id = $4)
-          AND ($5::text IS NULL OR p.name ILIKE $5 OR COALESCE(c.name, '') ILIKE $5)
+          AND ($5::uuid IS NULL OR p.category_id = $5)
+          AND ($6::text IS NULL OR p.name ILIKE $6 OR COALESCE(c.name, '') ILIKE $6)
         GROUP BY p.id, p.name, c.name
-        ORDER BY revenue DESC`,
-      [from, to, waiter?.id ?? null, product?.id ?? null, searchPattern],
+        ORDER BY qty_sold DESC, revenue DESC`,
+      [from, to, waiter?.id ?? null, product?.id ?? null, category?.id ?? null, searchPattern],
     );
 
-    // When a product is selected the waiter table shows that product's
-    // numbers per waiter, so it stays consistent with the summary total.
-    const byWaiter = product
+    const byCategory = await this.db.query(
+      `SELECT c.id, c.name,
+              SUM(oi.quantity)     AS qty_sold,
+              SUM(oi.line_total)   AS revenue,
+              COUNT(DISTINCT o.id) AS order_count
+         FROM order_items oi
+         JOIN products   p ON p.id = oi.product_id
+         JOIN categories c ON c.id = p.category_id
+         JOIN orders     o ON o.id = oi.order_id
+        WHERE ${inRange}
+          AND ${orderScope}
+          AND ($4::uuid IS NULL OR oi.product_id = $4)
+          AND ($5::uuid IS NULL OR p.category_id = $5)
+        GROUP BY c.id, c.name
+        ORDER BY revenue DESC`,
+      [from, to, waiter?.id ?? null, product?.id ?? null, category?.id ?? null],
+    );
+
+    // When a product or category is selected the waiter table shows that
+    // scope's numbers per waiter, so it stays consistent with the summary.
+    const byWaiter = (product || category)
       ? await this.db.query(
           `SELECT u.id, u.username, u.full_name,
                   COUNT(DISTINCT o.id)            AS order_count,
                   COALESCE(SUM(oi.line_total), 0) AS total,
                   COALESCE(SUM(oi.quantity), 0)   AS item_count
              FROM order_items oi
+             JOIN products p ON p.id = oi.product_id
              JOIN orders o ON o.id = oi.order_id
              JOIN users  u ON u.id = o.waiter_id
             WHERE ${inRange}
               AND ${orderScope}
-              AND oi.product_id = $4
-              AND ($5::text IS NULL OR u.full_name ILIKE $5 OR u.username ILIKE $5)
+              AND ($4::uuid IS NULL OR oi.product_id = $4)
+              AND ($5::uuid IS NULL OR p.category_id = $5)
+              AND ($6::text IS NULL OR u.full_name ILIKE $6 OR u.username ILIKE $6)
             GROUP BY u.id, u.username, u.full_name
             ORDER BY total DESC`,
-          [from, to, waiter?.id ?? null, product.id, searchPattern],
+          [from, to, waiter?.id ?? null, product?.id ?? null, category?.id ?? null, searchPattern],
         )
       : await this.db.query(
           `SELECT w.id, w.username, w.full_name, w.order_count, w.total,
@@ -260,7 +337,7 @@ export class ReportsService {
                  JOIN users u ON u.id = o.waiter_id
                 WHERE ${inRange}
                   AND ${orderScope}
-                  AND ($5::text IS NULL OR u.full_name ILIKE $5 OR u.username ILIKE $5)
+                  AND ($6::text IS NULL OR u.full_name ILIKE $6 OR u.username ILIKE $6)
                 GROUP BY u.id, u.username, u.full_name
              ) w
              LEFT JOIN (
@@ -273,7 +350,7 @@ export class ReportsService {
                 GROUP BY o.waiter_id
              ) i ON i.waiter_id = w.id
             ORDER BY w.total DESC`,
-          [from, to, waiter?.id ?? null, null, searchPattern],
+          [from, to, waiter?.id ?? null, null, null, searchPattern],
         );
 
     // Explicit grouping gives per-waiter day/week/month/year totals; without
@@ -295,19 +372,21 @@ export class ReportsService {
         : granularity === 'month'
           ? `date_trunc('month', ${localTs})`
           : `date_trunc('year', ${localTs})`;
-    const trend = product
+    const trend = (product || category)
       ? await this.db.query(
           `SELECT ${groupExpr} AS period,
                   COUNT(DISTINCT o.id)            AS order_count,
                   COALESCE(SUM(oi.line_total), 0) AS total
              FROM order_items oi
+             JOIN products p ON p.id = oi.product_id
              JOIN orders o ON o.id = oi.order_id
             WHERE ${inRange}
               AND ${orderScope}
-              AND oi.product_id = $4
+              AND ($4::uuid IS NULL OR oi.product_id = $4)
+              AND ($5::uuid IS NULL OR p.category_id = $5)
             GROUP BY ${orderExpr}
             ORDER BY ${orderExpr}`,
-          [from, to, waiter?.id ?? null, product.id],
+          [from, to, waiter?.id ?? null, product?.id ?? null, category?.id ?? null],
         )
       : await this.db.query(
           `SELECT ${groupExpr} AS period,
@@ -318,7 +397,7 @@ export class ReportsService {
               AND ${orderScope}
             GROUP BY ${orderExpr}
             ORDER BY ${orderExpr}`,
-          [from, to, waiter?.id ?? null, null],
+          [from, to, waiter?.id ?? null, null, null],
         );
 
     const currencyRow = await this.db.query(
@@ -339,6 +418,9 @@ export class ReportsService {
         product: product
           ? { id: product.id, name: product.name, category: product.category }
           : null,
+        category: category
+          ? { id: category.id, name: category.name }
+          : null,
       },
       summary: {
         totalSales: totals.rows[0].total,
@@ -349,6 +431,7 @@ export class ReportsService {
         cancelledTotal: cancelled.rows[0].total,
       },
       byProduct: byProduct.rows,
+      byCategory: byCategory.rows,
       byWaiter: byWaiter.rows,
       trend: { granularity, rows: trend.rows },
     };

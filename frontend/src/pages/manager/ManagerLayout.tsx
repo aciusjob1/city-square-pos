@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import './ManagerLayout.css';
+import './ManagerTheme.css';
 
 const STORAGE_KEY = 'cspos.sidebar.collapsed';
 
@@ -22,6 +23,7 @@ const TABS: Tab[] = [
   { to: '/manager/stock', label: 'Stock', icon: 'M12 3l9 5-9 5-9-5 9-5Zm0 2.3L6.4 8 12 10.7 17.6 8 12 5.3ZM3 12l9 5 9-5v2l-9 5-9-5v-2Z' },
   { to: '/manager/print-jobs', label: 'Print Jobs', icon: 'M7 3h10v4H7V3Zm-2 6h14a2 2 0 0 1 2 2v5h-4v4H7v-4H3v-5a2 2 0 0 1 2-2Zm4 7v2h6v-2H9Z' },
   { to: '/manager/settings', label: 'Settings', icon: 'M4 6h16v2H4V6Zm0 5h10v2H4v-2Zm0 5h16v2H4v-2Z' },
+  { to: '/manager/audit', label: 'Audit', icon: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Zm0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm0 8c2 0 3.7 1 4.6 2.5-.9 1.1-2.6 2.2-4.6 2.9-2-.7-3.7-1.8-4.6-2.9C8.3 16 10 15 12 15Z' },
   { to: '/about', label: 'About', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4a1.2 1.2 0 1 1 0 2.4A1.2 1.2 0 0 1 12 7Zm-1 4h2v6h-2v-6Z' },
 ];
 
@@ -57,6 +59,11 @@ export function ManagerLayout() {
 
   return (
     <div className={'manager-shell' + (collapsed ? ' manager-shell-collapsed' : '')}>
+      <div className="manager-aurora" aria-hidden="true">
+        <span className="manager-blob manager-blob-a" />
+        <span className="manager-blob manager-blob-b" />
+        <span className="manager-blob manager-blob-c" />
+      </div>
       <nav className="manager-tabs" aria-label="Manager sections">
         <button
           type="button"
@@ -67,7 +74,7 @@ export function ManagerLayout() {
           title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M17.5 6.5 12 12l5.5 5.5M11.5 6.5 6 12l5.5 5.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
 

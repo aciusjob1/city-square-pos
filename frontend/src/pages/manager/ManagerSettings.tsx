@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useBranding } from '../../branding/BrandingContext';
 import { PageSearch } from '../../components/PageSearch';
 import { ChangePasswordDialog } from '../../components/ChangePasswordDialog';
+import { Loading } from '../../components/Loading';
 import {
   getSettings,
   patchSettings,
@@ -19,6 +20,7 @@ import {
 } from '../../lib/manager.api';
 import type {
   SettingsShape, PrinterRow, DiscoveredPrinter, StationName, NetworkInfo, TlsInfo,
+  IdleRole, IdleTimeouts,
 } from '../../lib/manager.api';
 import { BackupSettingsSection } from './BackupSettingsSection';
 import './ManagerSettings.css';
@@ -29,6 +31,33 @@ const STATION_LABEL: Record<StationName, string> = {
   BAR: 'Bar',
   NONE: 'Receipt',
 };
+
+const IDLE_ROLES: Array<{ id: IdleRole; label: string }> = [
+  { id: 'WAITER', label: 'Waiter' },
+  { id: 'MANAGER', label: 'Manager' },
+  { id: 'ADMIN', label: 'Administrator' },
+  { id: 'CASHIER', label: 'Cashier' },
+  { id: 'KITCHEN', label: 'Kitchen' },
+];
+
+const IDLE_DEFAULTS: IdleTimeouts = {
+  WAITER: 4,
+  MANAGER: 10,
+  ADMIN: 10,
+  CASHIER: 15,
+  KITCHEN: 15,
+};
+
+function idleDraftsFrom(timeouts: IdleTimeouts | undefined): Record<IdleRole, string> {
+  const source = timeouts ?? IDLE_DEFAULTS;
+  return {
+    WAITER: String(source.WAITER),
+    MANAGER: String(source.MANAGER),
+    ADMIN: String(source.ADMIN),
+    CASHIER: String(source.CASHIER),
+    KITCHEN: String(source.KITCHEN),
+  };
+}
 
 function formatCertificateDate(value: string | undefined): string | null {
   if (!value) return null;
@@ -56,6 +85,10 @@ export function ManagerSettings() {
   const [savingTables, setSavingTables] = useState(false);
   const [savingDayMode, setSavingDayMode] = useState(false);
   const [savingNetwork, setSavingNetwork] = useState(false);
+  const [savingDensity, setSavingDensity] = useState(false);
+  const [savingIdle, setSavingIdle] = useState(false);
+  const [idleDrafts, setIdleDrafts] =
+    useState<Record<IdleRole, string>>(idleDraftsFrom(undefined));
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
   const [tlsInfo, setTlsInfo] = useState<TlsInfo | null>(null);
 
@@ -65,6 +98,7 @@ export function ManagerSettings() {
   const [addStations, setAddStations] = useState<Record<string, StationName[]>>({});
   const [stationDrafts, setStationDrafts] = useState<Record<string, StationName[]>>({});
   const [savingStationsFor, setSavingStationsFor] = useState<string | null>(null);
+  const [savingPaperFor, setSavingPaperFor] = useState<string | null>(null);
   const [addingPrinter, setAddingPrinter] = useState<string | null>(null);
   const [testingPrinter, setTestingPrinter] = useState<string | null>(null);
   const [printerQuery, setPrinterQuery] = useState('');
@@ -89,6 +123,7 @@ export function ManagerSettings() {
     setRestaurantLogo(sRes.data.settings.restaurantLogo);
     setLogoDirty(false);
     setCurrency(sRes.data.settings.currency);
+    setIdleDrafts(idleDraftsFrom(sRes.data.settings.idleTimeouts));
     if (tRes.ok && tRes.data) {
       setTableCountInput(String(tRes.data.tableCount));
       setActiveTables(tRes.data.totalActiveTables);
@@ -177,6 +212,35 @@ export function ManagerSettings() {
     setSavingNetwork(false);
     if (!res.ok) { setError(res.errorMessage ?? 'Could not update network access'); return; }
     flash(mode === 'WIRED' ? 'Cable-only terminals enabled' : 'Wi-Fi terminals allowed');
+    await load();
+  }
+
+  async function saveReceiptDensity(mode: 'COMPACT' | 'STANDARD') {
+    setSavingDensity(true);
+    setError(null);
+    const res = await patchSettings({ receipt_density: mode });
+    setSavingDensity(false);
+    if (!res.ok) { setError(res.errorMessage ?? 'Could not update receipt length'); return; }
+    flash(mode === 'COMPACT' ? 'Receipts now use the shortest length' : 'Receipts use standard spacing');
+    await load();
+  }
+
+  async function saveIdleTimeouts() {
+    const payload: Partial<Record<IdleRole, number>> = {};
+    for (const { id, label } of IDLE_ROLES) {
+      const minutes = parseInt(idleDrafts[id], 10);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+        setError(`Idle sign-out for ${label} must be between 1 and 240 minutes`);
+        return;
+      }
+      payload[id] = minutes;
+    }
+    setSavingIdle(true);
+    setError(null);
+    const res = await patchSettings({ idle_timeouts: payload });
+    setSavingIdle(false);
+    if (!res.ok) { setError(res.errorMessage ?? 'Could not update idle sign-out'); return; }
+    flash('Idle sign-out times saved');
     await load();
   }
 
@@ -292,6 +356,16 @@ export function ManagerSettings() {
     await load();
   }
 
+  async function changePaperWidth(p: PrinterRow, paperWidth: 58 | 80) {
+    setSavingPaperFor(p.id);
+    setError(null);
+    const res = await updatePrinter(p.id, { paperWidth });
+    setSavingPaperFor(null);
+    if (!res.ok) { setError(res.errorMessage ?? 'Update failed'); return; }
+    flash(`"${p.name}" now prints on ${paperWidth}mm paper`);
+    await load();
+  }
+
   async function handleTestPrint(p: PrinterRow) {
     setTestingPrinter(p.id);
     setError(null);
@@ -342,7 +416,11 @@ export function ManagerSettings() {
   }, [printers, printerQuery]);
 
   if (!settings && !error) {
-    return <div className="page manager-page manager-settings-page"><p className="muted">Loading…</p></div>;
+    return (
+      <div className="page manager-page manager-settings-page">
+        <Loading label="Loading settings…" variant="rows" />
+      </div>
+    );
   }
 
   return (
@@ -553,6 +631,39 @@ export function ManagerSettings() {
       </section>
 
       <section className="manager-section">
+        <h2>Idle sign-out</h2>
+        <div className="manager-settings-form">
+          {IDLE_ROLES.map(({ id, label }) => (
+            <label key={id}>{label}
+              <span className="manager-idle-field">
+                <input
+                  type="number"
+                  min={1}
+                  max={240}
+                  value={idleDrafts[id]}
+                  onChange={(e) =>
+                    setIdleDrafts((drafts) => ({ ...drafts, [id]: e.target.value }))
+                  }
+                  style={{ width: '90px' }}
+                />
+                <span className="muted">minutes</span>
+              </span>
+            </label>
+          ))}
+          <div className="actions">
+            <button className="primary" onClick={saveIdleTimeouts} disabled={savingIdle}>
+              {savingIdle ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+        <p className="muted" style={{ marginTop: 8 }}>
+          A terminal that sees no tap, key or mouse movement for this long signs
+          out, after a one-minute warning. Each terminal applies the new values
+          the next time its page loads.
+        </p>
+      </section>
+
+      <section className="manager-section">
         <h2>Business day</h2>
         <div className="manager-settings-form">
           <label className="manager-radio">
@@ -647,6 +758,22 @@ export function ManagerSettings() {
               ))}
             </select>
           </label>
+        </div>
+        <div className="manager-settings-form" style={{ marginTop: 4 }}>
+          <label>Receipt length
+            <select
+              value={settings?.receiptDensity ?? 'COMPACT'}
+              onChange={(e) => saveReceiptDensity(e.target.value as 'COMPACT' | 'STANDARD')}
+              disabled={savingDensity}
+            >
+              <option value="COMPACT">Compact — shortest paper</option>
+              <option value="STANDARD">Standard — extra spacing</option>
+            </select>
+          </label>
+          <p className="muted" style={{ margin: 0, flex: 1, minWidth: '220px' }}>
+            Only changes how many lines a ticket uses. Paper width still follows
+            each printer (58mm prints 32 columns, 80mm prints 48).
+          </p>
         </div>
       </section>
 
@@ -751,6 +878,7 @@ export function ManagerSettings() {
                 <th>Type</th>
                 <th>IP</th>
                 <th>Port</th>
+                <th>Paper</th>
                 <th>Stations</th>
                 <th>Status</th>
                 <th style={{ width: '240px' }}>Actions</th>
@@ -759,7 +887,7 @@ export function ManagerSettings() {
             <tbody>
               {filteredPrinters.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="muted" style={{ textAlign: 'center' }}>No printers match your search.</td>
+                  <td colSpan={8} className="muted" style={{ textAlign: 'center' }}>No printers match your search.</td>
                 </tr>
               )}
               {filteredPrinters.map((p) => (
@@ -768,6 +896,16 @@ export function ManagerSettings() {
                   <td>{p.type}</td>
                   <td>{p.ipAddress ?? '—'}</td>
                   <td>{p.port}</td>
+                  <td>
+                    <select
+                      value={p.paperWidth ?? 80}
+                      disabled={!p.isActive || savingPaperFor === p.id}
+                      onChange={(e) => changePaperWidth(p, Number(e.target.value) as 58 | 80)}
+                    >
+                      <option value={80}>80mm · 48 col</option>
+                      <option value={58}>58mm · 32 col</option>
+                    </select>
+                  </td>
                   <td>
                     {stationDrafts[p.id] ? (
                       <div className="station-checks">

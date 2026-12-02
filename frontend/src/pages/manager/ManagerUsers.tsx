@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { PageSearch } from '../../components/PageSearch';
+import { Loading } from '../../components/Loading';
 import {
   listUsersFull,
   listRolesFull,
@@ -10,6 +11,7 @@ import {
   setUserPin,
   deactivateUser,
   activateUser,
+  revokeUserSessions,
 } from '../../lib/manager.api';
 import type { UserRow } from '../../lib/manager.api';
 import './ManagerUsers.css';
@@ -198,6 +200,14 @@ export function ManagerUsers() {
     await load();
   }
 
+  async function handleRevokeSessions(u: UserRow) {
+    if (!confirm(`Sign "${u.username}" out of every terminal?`)) return;
+    const res = await revokeUserSessions(u.id);
+    if (!res.ok) { setError(res.errorMessage ?? 'Sign out failed'); return; }
+    setToast('Signed out on all terminals');
+    setTimeout(() => setToast(null), 2000);
+  }
+
   function canActOn(target: UserRow): boolean {
     if (me?.role === 'ADMIN') return target.id !== me.id;
     return target.role !== 'ADMIN' && target.role !== 'MANAGER';
@@ -341,7 +351,7 @@ export function ManagerUsers() {
       {error && <div className="error">{error}</div>}
       {toast && <div className="toast">{toast}</div>}
 
-      {!users && !error && <p className="muted">Loading…</p>}
+      {!users && !error && <Loading label="Loading staff accounts…" variant="rows" />}
 
       {users && users.length > 0 && (
         <div className="manager-table-scroll">
@@ -379,6 +389,7 @@ export function ManagerUsers() {
                           {editable && <button onClick={() => beginEdit(u)}>Edit</button>}
                           {editable && u.role !== 'WAITER' && <button onClick={() => beginPassword(u)}>Reset PW</button>}
                           {editable && u.role === 'WAITER' && <button onClick={() => beginPin(u)}>PIN</button>}
+                          {editable && u.isActive && <button onClick={() => handleRevokeSessions(u)}>Sign out</button>}
                           {editable && u.isActive && <button className="danger" onClick={() => handleDeactivate(u)}>Deactivate</button>}
                           {editable && !u.isActive && <button onClick={() => handleActivate(u)}>Activate</button>}
                         </div>

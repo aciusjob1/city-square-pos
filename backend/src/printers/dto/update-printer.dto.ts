@@ -1,5 +1,5 @@
 import {
-  ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsEnum, IsInt, IsOptional,
+  ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional,
   IsString, Matches, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 
@@ -8,6 +8,8 @@ export type StationName = typeof STATION_NAMES[number];
 
 export const PRINTER_TYPE_NAMES = ['NETWORK', 'OS'] as const;
 export type PrinterTypeName = typeof PRINTER_TYPE_NAMES[number];
+
+export const PAPER_WIDTHS = [58, 80] as const;
 
 export class UpdatePrinterDto {
   @IsOptional()
@@ -41,4 +43,8 @@ export class UpdatePrinterDto {
   @IsOptional()
   @IsEnum(PRINTER_TYPE_NAMES)
   type?: PrinterTypeName;
+
+  @IsOptional()
+  @IsIn(PAPER_WIDTHS)
+  paperWidth?: 58 | 80;
 }

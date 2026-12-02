@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageSearch } from '../../components/PageSearch';
+import { Loading } from '../../components/Loading';
 import {
   listProductsFull,
   createProduct,
@@ -200,7 +201,7 @@ export function ManagerProducts() {
       {error && <div className="error">{error}</div>}
       {toast && <div className="toast">{toast}</div>}
 
-      {!products && !error && <p className="muted">Loading…</p>}
+      {!products && !error && <Loading label="Loading products…" />}
       {products && products.length === 0 && <p className="muted">No products yet.</p>}
 
       {products && products.length > 0 && (

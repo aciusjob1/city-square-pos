@@ -6,6 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { UsersService } from '../users/users.service';
 import { DatabaseService } from '../database/database.service';
+import { AuditService } from '../audit/audit.service';
 import { validatePasswordStrength } from '../common/utils/password';
 import { LoginDto } from './dto/login.dto';
 
@@ -22,6 +23,7 @@ export class AuthService {
     private readonly users: UsersService,
     private readonly jwt: JwtService,
     private readonly db: DatabaseService,
+    private readonly audit: AuditService,
   ) {}
 
   async login(dto: LoginDto, ipAddress: string) {
@@ -43,7 +45,12 @@ export class AuthService {
 
     await this.recordAttempt(ip, username, true);
     await this.users.touchLastLogin(user.id);
-    const payload = { sub: user.id, username: user.username, role: user.role_name };
+    const payload = {
+      sub: user.id,
+      username: user.username,
+      role: user.role_name,
+      tv: user.token_version ?? 0,
+    };
     const token = await this.jwt.signAsync(payload);
     this.logger.log('Login OK: ' + user.username + ' (' + user.role_name + ')');
     return {
@@ -58,8 +65,8 @@ export class AuthService {
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
-    const res = await this.db.query<{ password_hash: string; role_name: string }>(
-      `SELECT u.password_hash, r.name AS role_name
+    const res = await this.db.query<{ password_hash: string; role_name: string; username: string }>(
+      `SELECT u.password_hash, u.username, r.name AS role_name
          FROM users u JOIN roles r ON r.id = u.role_id
         WHERE u.id = $1 AND u.is_active = true`,
       [userId],
@@ -102,12 +109,31 @@ export class AuthService {
     }
 
     const hash = await bcrypt.hash(newPassword, 10);
-    await this.db.query(
-      'UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2',
+    // Bumping token_version ends sessions on other terminals; this terminal
+    // gets a freshly signed token back so the person is not signed out.
+    const bumped = await this.db.query<{ token_version: number }>(
+      `UPDATE users
+          SET password_hash = $1, token_version = token_version + 1, updated_at = now()
+        WHERE id = $2
+        RETURNING token_version`,
       [hash, userId],
     );
+    await this.audit.record({
+      actorUserId: userId,
+      action: 'auth.password_changed',
+      entityType: 'user',
+      entityId: userId,
+      after: { username: user.username, otherSessionsRevoked: true },
+    });
     this.logger.log(`Password changed for user ${userId}`);
-    return { ok: true };
+
+    const accessToken = await this.jwt.signAsync({
+      sub: userId,
+      username: user.username,
+      role: user.role_name,
+      tv: bumped.rows[0].token_version,
+    });
+    return { ok: true, accessToken };
   }
 
   private async assertNotRateLimited(username: string, ip: string) {

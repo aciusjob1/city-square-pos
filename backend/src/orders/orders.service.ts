@@ -12,6 +12,7 @@ import { PrintersService } from '../printers/printers.service';
 import { PrinterDispatchService } from '../printers/printer-dispatch.service';
 import { PrintTicketType, Station } from '../printers/station.enum';
 import { StockService } from '../stock/stock.service';
+import { AuditService } from '../audit/audit.service';
 
 export interface AuthUser {
   userId: string;
@@ -37,6 +38,7 @@ export class OrdersService {
     private readonly printers: PrintersService,
     private readonly stock: StockService,
     private readonly dispatch: PrinterDispatchService,
+    private readonly audit: AuditService,
   ) {}
 
   async create(dto: CreateOrderDto, authUser: AuthUser) {
@@ -352,9 +354,10 @@ export class OrdersService {
   }
 
   async cancel(orderId: string, reason: string, authUser: AuthUser) {
+    let snapshot: any = null;
     const result = await this.db.transaction(async (client) => {
       const cur = await client.query(
-        `SELECT id, order_number, status, cancelled_at
+        `SELECT id, order_number, status, subtotal, total_amount, cancelled_at
            FROM orders
           WHERE id = $1
           FOR UPDATE`,
@@ -377,7 +380,21 @@ export class OrdersService {
           WHERE id = $1`,
         [orderId, authUser.userId, reason],
       );
+      snapshot = cur.rows[0];
       return cur.rows[0].order_number;
+    });
+    await this.audit.record({
+      actorUserId: authUser.userId,
+      action: 'order.cancel',
+      entityType: 'order',
+      entityId: orderId,
+      before: {
+        orderNumber: snapshot?.order_number,
+        status: snapshot?.status,
+        subtotal: snapshot?.subtotal,
+        totalAmount: snapshot?.total_amount,
+      },
+      after: { status: 'CANCELLED', reason },
     });
     this.logger.log(`Order ${result} cancelled by ${authUser.username}`);
     return this.fetchFullOrder(orderId);

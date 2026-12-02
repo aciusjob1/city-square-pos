@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useState } from 'react';
 import type { Ref } from 'react';
+import { Loading } from '../../components/Loading';
 import {
   createStockPool,
   listPoolRecipes,
@@ -305,7 +306,7 @@ export function ManagerStockPools({ onFlash, ref }: Props) {
         </section>
       )}
 
-      {pools === null && !error && <p className="muted">Loading pools…</p>}
+      {pools === null && !error && <Loading label="Loading stock pools…" variant="rows" />}
 
       {pools && pools.length === 0 && view.kind !== 'create' && (
         <p className="muted">
@@ -439,7 +440,7 @@ export function ManagerStockPools({ onFlash, ref }: Props) {
             <button className="manager-refresh" onClick={reset}>Close</button>
           </div>
 
-          {recipes === null && <p className="muted">Loading dishes…</p>}
+          {recipes === null && <Loading label="Loading dishes…" variant="inline" />}
           {recipes && recipes.length === 0 && (
             <p className="muted">No dishes linked yet.</p>
           )}

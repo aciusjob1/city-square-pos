@@ -1,9 +1,19 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { AuditService } from '../audit/audit.service';
+
+interface AuditActor {
+  userId: string;
+  username: string;
+  role: string;
+}
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   async categories() {
     const r = await this.db.query(
@@ -173,7 +183,7 @@ export class CatalogService {
     costPrice?: number;
     preparationStation: string;
     stockManaged?: boolean;
-  }) {
+  }, actor?: AuditActor) {
     const name = input.name.trim();
     if (!name) throw new BadRequestException('Product name is required');
 
@@ -209,6 +219,19 @@ export class CatalogService {
         [name, sku, input.categoryId, input.sellingPrice, input.costPrice ?? 0, input.preparationStation, input.stockManaged ?? false],
       );
       const p = r.rows[0];
+      if (actor) {
+        await this.audit.record({
+          actorUserId: actor.userId,
+          action: 'product.create',
+          entityType: 'product',
+          entityId: p.id,
+          after: {
+            name: p.name,
+            sellingPrice: p.selling_price,
+            costPrice: p.cost_price,
+          },
+        });
+      }
       return {
         id: p.id,
         name: p.name,
@@ -240,7 +263,7 @@ export class CatalogService {
     reorderLevel?: number;
     stockManaged?: boolean;
     isAvailable?: boolean;
-  }) {
+  }, actor?: AuditActor) {
     const sets: string[] = [];
     const params: any[] = [];
     let i = 1;
@@ -284,6 +307,29 @@ export class CatalogService {
 
     if (sets.length === 0) throw new BadRequestException('No fields to update');
 
+    // Price and name edits land in the audit trail; sold-out toggles are an
+    // hourly operational action and would only bury the sensitive changes.
+    const auditable = !!actor && (
+      input.sellingPrice !== undefined || input.costPrice !== undefined ||
+      input.name !== undefined || input.categoryId !== undefined
+    );
+    let beforeSnapshot: any = null;
+    if (auditable) {
+      const b = await this.db.query(
+        `SELECT name, category_id, selling_price, cost_price, preparation_station
+           FROM products WHERE id = $1`,
+        [id],
+      );
+      if (!b.rows[0]) throw new NotFoundException('Product not found');
+      beforeSnapshot = {
+        name: b.rows[0].name,
+        categoryId: b.rows[0].category_id,
+        sellingPrice: b.rows[0].selling_price,
+        costPrice: b.rows[0].cost_price,
+        preparationStation: b.rows[0].preparation_station,
+      };
+    }
+
     if (input.name !== undefined || input.categoryId !== undefined) {
       const cur = await this.db.query<{ name: string; category_id: string }>(
         `SELECT name, category_id FROM products WHERE id = $1 AND is_active = true`,
@@ -318,6 +364,22 @@ export class CatalogService {
       );
       if (!r.rows[0]) throw new NotFoundException('Product not found');
       const p = r.rows[0];
+      if (auditable && actor) {
+        await this.audit.record({
+          actorUserId: actor.userId,
+          action: 'product.update',
+          entityType: 'product',
+          entityId: p.id,
+          before: beforeSnapshot,
+          after: {
+            name: p.name,
+            categoryId: p.category_id,
+            sellingPrice: p.selling_price,
+            costPrice: p.cost_price,
+            preparationStation: p.preparation_station,
+          },
+        });
+      }
       return {
         id: p.id,
         name: p.name,
@@ -339,14 +401,23 @@ export class CatalogService {
     }
   }
 
-  async deactivateProduct(id: string) {
+  async deactivateProduct(id: string, actor?: AuditActor) {
     const r = await this.db.query(
       `UPDATE products SET is_active = false, updated_at = now()
         WHERE id = $1 AND is_active = true
-        RETURNING id`,
+        RETURNING id, name, selling_price`,
       [id],
     );
     if (!r.rows[0]) throw new NotFoundException('Product not found');
+    if (actor) {
+      await this.audit.record({
+        actorUserId: actor.userId,
+        action: 'product.deactivate',
+        entityType: 'product',
+        entityId: id,
+        before: { name: r.rows[0].name, sellingPrice: r.rows[0].selling_price },
+      });
+    }
     return { id, isActive: false };
   }
 }

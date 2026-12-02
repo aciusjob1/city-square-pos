@@ -322,6 +322,24 @@
 
 .backup-list-tools > button:disabled { opacity: 0.6; cursor: not-allowed; }
 
+.backup-import {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  color: #374151;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.backup-import input[type='file'] {
+  max-width: 170px;
+  font-size: 0.78rem;
+}
+
 .backup-pill {
   display: inline-block;
   padding: 2px 8px;
@@ -550,4 +568,15 @@
   .backup-list-tools .page-search { flex: 1 1 100%; }
   .backup-list-tools > button { flex: 1; }
   .backup-free { white-space: normal; }
+}
+
+.manager-idle-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.manager-idle-field .muted {
+  font-size: 0.8rem;
+  white-space: nowrap;
 }

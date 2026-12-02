@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getMySales, getSalesSummary } from '../../lib/reports.api';
 import type { SalesSummary, TrendGranularity } from '../../lib/reports.api';
+import { listCategoriesFull } from '../../lib/manager.api';
+import { Busy, Loading } from '../../components/Loading';
 import './SalesReports.css';
 
 const TZ = 'Africa/Dar_es_Salaam';
@@ -106,10 +108,12 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
   const [query, setQuery] = useState('');
   const [waiterId, setWaiterId] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [granularity, setGranularity] = useState<TrendGranularity>('day');
   const [waiterOptions, setWaiterOptions] = useState<
     Array<{ id: string; full_name: string; username: string }>
   >([]);
+  const [categoryOptions, setCategoryOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [data, setData] = useState<SalesSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -128,7 +132,7 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
     const effectiveGranularity = mine ? autoGranularity(preset, from, to) : granularity;
     const request = mine
       ? getMySales(from, to, effectiveGranularity)
-      : getSalesSummary(from, to, { waiterId, productId, granularity });
+      : getSalesSummary(from, to, { waiterId, productId, categoryId, granularity });
     request.then((res) => {
       if (cancelled) return;
       setLoading(false);
@@ -136,7 +140,23 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
       else setError(res.errorMessage ?? 'Failed to load sales report');
     });
     return () => { cancelled = true; };
-  }, [from, to, waiterId, productId, granularity, preset, reloadKey, mine]);
+  }, [from, to, waiterId, productId, categoryId, granularity, preset, reloadKey, mine]);
+
+  // Category picker options come from the active catalog so categories with
+  // no sales in the period can still be picked.
+  useEffect(() => {
+    if (mine) return;
+    let cancelled = false;
+    listCategoriesFull().then((res) => {
+      if (cancelled || !res.ok || !res.data) return;
+      setCategoryOptions(
+        res.data.categories
+          .map((c) => ({ id: c.id, name: c.name }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+    });
+    return () => { cancelled = true; };
+  }, [mine]);
 
   // Keep every waiter seen so far in the picker: once a waiter is selected
   // the response only contains that waiter, and the picker must not shrink.
@@ -176,6 +196,10 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
 
   const toggleWaiter = (id: string) => {
     setWaiterId((cur) => (cur === id ? null : id));
+  };
+
+  const toggleCategory = (id: string) => {
+    setCategoryId((cur) => (cur === id ? null : id));
   };
 
   const term = query.trim().toLowerCase();
@@ -222,7 +246,7 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
           onClick={() => setReloadKey((k) => k + 1)}
           disabled={loading}
         >
-          {loading ? '↻ Loading…' : '↻ Refresh'}
+          {loading ? <Busy label="Refreshing…" /> : '↻ Refresh'}
         </button>
       </header>
 
@@ -279,18 +303,32 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
           </>
         )}
         {!mine && (
-          <label>
-            Waiter
-            <select
-              value={waiterId ?? ''}
-              onChange={(e) => setWaiterId(e.target.value || null)}
-            >
-              <option value="">All waiters</option>
-              {waiterOptions.map((w) => (
-                <option key={w.id} value={w.id}>{w.full_name}</option>
-              ))}
-            </select>
-          </label>
+          <>
+            <label>
+              Category
+              <select
+                value={categoryId ?? ''}
+                onChange={(e) => setCategoryId(e.target.value || null)}
+              >
+                <option value="">All categories</option>
+                {categoryOptions.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name.trim()}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Waiter
+              <select
+                value={waiterId ?? ''}
+                onChange={(e) => setWaiterId(e.target.value || null)}
+              >
+                <option value="">All waiters</option>
+                {waiterOptions.map((w) => (
+                  <option key={w.id} value={w.id}>{w.full_name}</option>
+                ))}
+              </select>
+            </label>
+          </>
         )}
         <div className="reports-search">
           <input
@@ -309,7 +347,7 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
         </div>
       </div>
 
-      {data && (data.filters.product || (!mine && data.filters.waiter)) && (
+      {data && (data.filters.product || data.filters.category || (!mine && data.filters.waiter)) && (
         <div className="reports-chips">
           <span className="reports-chips-label">Filtered to</span>
           {!mine && data.filters.waiter && (
@@ -320,6 +358,16 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
               title="Remove waiter filter"
             >
               Waiter: {data.filters.waiter.fullName} <span aria-hidden="true">×</span>
+            </button>
+          )}
+          {data.filters.category && (
+            <button
+              type="button"
+              className="reports-chip"
+              onClick={() => setCategoryId(null)}
+              title="Remove category filter"
+            >
+              Category: {data.filters.category.name.trim()} <span aria-hidden="true">×</span>
             </button>
           )}
           {data.filters.product && (
@@ -335,7 +383,7 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
           <button
             type="button"
             className="reports-chip-clear"
-            onClick={() => { setWaiterId(null); setProductId(null); }}
+            onClick={() => { setWaiterId(null); setProductId(null); setCategoryId(null); }}
           >
             Clear all
           </button>
@@ -343,7 +391,7 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
       )}
 
       {error && <div className="error">{error}</div>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      {!data && !error && <Loading label="Building your sales report…" variant="rows" rows={5} />}
 
       {data && (
         <>
@@ -419,12 +467,72 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
             </section>
           )}
 
+          {!mine && (
+            <section className="reports-section">
+              <div className="reports-section-head">
+                <h2>Category sales</h2>
+                <span className="muted">
+                  {data.byCategory.length} categor{data.byCategory.length === 1 ? 'y' : 'ies'}
+                </span>
+              </div>
+              {!data.filters.category && (
+                <p className="reports-hint">Tap a category to see only its products.</p>
+              )}
+              {data.byCategory.length === 0 ? (
+                <p className="muted">No category sales in this period.</p>
+              ) : (
+                <div className="reports-table-wrap">
+                  <table className="reports-table">
+                    <thead>
+                      <tr>
+                        <th>Category</th>
+                        <th className="num">Orders</th>
+                        <th className="num">Qty</th>
+                        <th className="num">Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.byCategory.map((c) => {
+                        const selected = categoryId === c.id;
+                        return (
+                          <tr
+                            key={c.id}
+                            className={`reports-row-clickable${selected ? ' selected' : ''}`}
+                            onClick={() => toggleCategory(c.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                toggleCategory(c.id);
+                              }
+                            }}
+                            tabIndex={0}
+                            aria-pressed={selected}
+                            title={`Show only ${c.name.trim()}`}
+                          >
+                            <td>{c.name.trim()}</td>
+                            <td className="num">{c.order_count}</td>
+                            <td className="num">{c.qty_sold}</td>
+                            <td className="num">{money(c.revenue)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="reports-section">
             <div className="reports-section-head">
               <h2>
                 {data.filters.waiter
-                  ? `Products sold by ${data.filters.waiter.fullName}`
-                  : 'Product sales'}
+                  ? data.filters.category
+                    ? `${data.filters.waiter.fullName} — ${data.filters.category.name.trim()} products`
+                    : `Products sold by ${data.filters.waiter.fullName}`
+                  : data.filters.category
+                    ? `Products in ${data.filters.category.name.trim()}`
+                    : 'Product sales'}
               </h2>
               <span className="muted">
                 {term ? `${products.length} of ${data.byProduct.length}` : `${data.byProduct.length}`}
@@ -443,7 +551,7 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
                     <tr>
                       <th>Product</th>
                       <th>Category</th>
-                      <th className="num">Qty</th>
+                      <th className="num" title="Ranked by quantity sold">Qty ▼</th>
                       <th className="num">Revenue</th>
                     </tr>
                   </thead>
@@ -488,7 +596,9 @@ export function SalesReports({ mine = false }: { mine?: boolean }) {
                 <h2>
                   {data.filters.product
                     ? `Waiters who sold ${data.filters.product.name}`
-                    : 'Waiter sales'}
+                    : data.filters.category
+                      ? `Waiter sales in ${data.filters.category.name.trim()}`
+                      : 'Waiter sales'}
                 </h2>
                 <span className="muted">
                   {term ? `${waiters.length} of ${data.byWaiter.length}` : `${data.byWaiter.length}`}

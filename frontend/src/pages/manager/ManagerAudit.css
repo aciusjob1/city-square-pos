@@ -1,0 +1,60 @@
+.manager-audit-filters {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.manager-audit-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #374151;
+}
+
+.manager-audit-filters select {
+  min-height: 38px;
+  min-width: 220px;
+  padding: 6px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 0.88rem;
+}
+
+.manager-audit-table td {
+  vertical-align: top;
+}
+
+/* The shared table right-aligns the second and last columns; audit rows read
+   left to right, so opt out here. */
+.manager-audit-table td:nth-child(2),
+.manager-audit-table td:last-child {
+  text-align: left;
+  font-variant-numeric: normal;
+}
+
+.manager-audit-when {
+  white-space: nowrap;
+  color: #4b5563;
+  font-size: 0.84rem;
+}
+
+.manager-audit-action {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.manager-audit-detail {
+  color: #111827;
+  min-width: 260px;
+}

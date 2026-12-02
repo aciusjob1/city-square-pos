@@ -9,6 +9,7 @@ export interface SalesSummary {
   filters: {
     waiter: { id: string; username: string; fullName: string } | null;
     product: { id: string; name: string; category: string | null } | null;
+    category: { id: string; name: string } | null;
   };
   summary: {
     totalSales: string;
@@ -22,6 +23,13 @@ export interface SalesSummary {
     id: string;
     name: string;
     category: string | null;
+    qty_sold: string;
+    revenue: string;
+    order_count: string;
+  }>;
+  byCategory: Array<{
+    id: string;
+    name: string;
     qty_sold: string;
     revenue: string;
     order_count: string;
@@ -43,6 +51,7 @@ export interface SalesSummary {
 export interface SalesSummaryFilters {
   waiterId?: string | null;
   productId?: string | null;
+  categoryId?: string | null;
   granularity?: TrendGranularity;
 }
 
@@ -54,6 +63,7 @@ export async function getSalesSummary(
   const params = new URLSearchParams({ from, to });
   if (filters.waiterId) params.set('waiterId', String(filters.waiterId));
   if (filters.productId) params.set('productId', String(filters.productId));
+  if (filters.categoryId) params.set('categoryId', String(filters.categoryId));
   if (filters.granularity) params.set('granularity', filters.granularity);
   return apiFetch<SalesSummary>(`/reports/summary?${params.toString()}`);
 }
